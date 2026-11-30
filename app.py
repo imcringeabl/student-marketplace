@@ -20,10 +20,6 @@ DB_PATH = os.path.join(BASE_DIR, "marketplace.db")
 app = Flask(__name__)
 
 
-# ---------- secret key ----------
-# The secret key signs the session cookie: whoever knows it can forge a login as any user.
-# So it is never written in the code. Order: 1) SECRET_KEY env variable, 2) a random key
-# generated once and kept in instance/secret_key (this file is in .gitignore, never committed).
 SECRET_KEY_FILE = os.path.join(BASE_DIR, "instance", "secret_key")
 MIN_SECRET_LEN = 32
 

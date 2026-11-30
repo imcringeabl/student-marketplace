@@ -383,8 +383,7 @@ def test_tc40_upload_photo(client):
     assert r.status_code == 302
     path = count_rows("SELECT 1 FROM listings WHERE title = 'Book with photo' AND image_path LIKE 'uploads/%.png'")
     assert path == 1
-    stored = sqlite3.connect(marketplace.DB_PATH).execute(
-        "SELECT image_path FROM listings WHERE title = 'Book with photo'").fetchone()[0]
+    stored = count_rows("SELECT image_path FROM listings WHERE title = 'Book with photo'")
     assert os.path.exists(os.path.join(marketplace.UPLOAD_DIR, os.path.basename(stored)))
     assert stored.encode() in client.get(r.headers["Location"]).data     # <img src=".../uploads/xxx.png">
 
@@ -913,8 +912,7 @@ def test_tc87_blocked_user_cannot_log_in_and_is_logged_out(client):
 
 def test_tc88_admin_cannot_be_blocked(client):
     login(client, email="admin@kbtu.kz")
-    admin_id = sqlite3.connect(marketplace.DB_PATH).execute(
-        "SELECT user_id FROM users WHERE email='admin@kbtu.kz'").fetchone()[0]
+    admin_id = count_rows("SELECT user_id FROM users WHERE email='admin@kbtu.kz'")
     r = client.post(f"/admin/user/{admin_id}/block", follow_redirects=True)
     assert b"cannot be blocked" in r.data
 
