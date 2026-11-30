@@ -1,13 +1,9 @@
+
 import hmac
 import os
 import re
 import secrets
 import sqlite3
-import threading
-import time
-import uuid
-from collections import defaultdict, deque
-from datetime import timedelta
 from functools import wraps
 
 from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
@@ -18,178 +14,187 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "marketplace.db")
 
 app = Flask(__name__)
-
-
-# ---------- secret key ----------
-# The secret key signs the session cookie: whoever knows it can forge a login as any user.
-# So it is never written in the code. Order: 1) SECRET_KEY env variable, 2) a random key
-# generated once and kept in instance/secret_key (this file is in .gitignore, never committed).
-SECRET_KEY_FILE = os.path.join(BASE_DIR, "instance", "secret_key")
-MIN_SECRET_LEN = 32
-
-
-def load_secret_key():
-    key = os.environ.get("SECRET_KEY", "").strip()
-    if key:
-        if len(key) < MIN_SECRET_LEN:
-            raise RuntimeError(f"SECRET_KEY is too short: use at least {MIN_SECRET_LEN} characters "
-                               "(python -c \"import secrets; print(secrets.token_hex(32))\").")
-        return key
-    if os.path.exists(SECRET_KEY_FILE):
-        with open(SECRET_KEY_FILE, encoding="utf-8") as f:
-            key = f.read().strip()
-        if len(key) >= MIN_SECRET_LEN:
-            return key
-    key = secrets.token_hex(32)                       # 256 random bits
-    os.makedirs(os.path.dirname(SECRET_KEY_FILE), exist_ok=True)
-    fd = os.open(SECRET_KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # only the owner can read it
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(key)
-    return key
-
-
-app.secret_key = load_secret_key()
-
-# ---------- photo upload settings ----------
-UPLOAD_DIR = os.path.join(BASE_DIR, "static", "uploads")   # photos are saved here, the DB keeps only the path
-MAX_PHOTO_MB = 5
-app.config["MAX_CONTENT_LENGTH"] = MAX_PHOTO_MB * 1024 * 1024
-
-# ---------- security settings ----------
-ALLOWED_EMAIL_DOMAIN = "kbtu.kz"                      # only university accounts
-STUDENT_ID_RE = re.compile(r"^\d{2}[A-Z]\d{6}$")      # e.g. 24B031936
-PASSWORD_MIN_LEN = 8
-MAX_LOGIN_FAILS = 5            # failed logins allowed ...
-LOGIN_WINDOW_MIN = 15          # ... within this many minutes, then the account is locked for that time
-MAX_MESSAGES = 5               # messages a user may send ...
-MESSAGE_WINDOW_SEC = 60        # ... within this many seconds
-MAX_MESSAGE_LEN = 1000
-MAX_REVIEW_LEN = 500          # feedback text under a rating
-MAX_COURSE_LEN = 12
-MAX_PICKUP_LEN = 40
-PICKUP_SUGGESTIONS = ["Library", "Main hall", "Canteen", "Dorm 1", "Dorm 2", "Sports hall"]
-MAX_TITLE_LEN = 100           # BUG-03: very long titles broke the listing page on phones
-app.config["CSRF_ENABLED"] = True   # tests switch it off; test_tc39 checks it
-
-# ---------- cookie / session protection ----------
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 app.config.update(
-    SESSION_COOKIE_NAME="sm_session",
-    SESSION_COOKIE_HTTPONLY=True, 
-    SESSION_COOKIE_SAMESITE="Lax", 
-    SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "0") == "1",
-    SESSION_REFRESH_EACH_REQUEST=True,
-    PERMANENT_SESSION_LIFETIME=timedelta(hours=2), 
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    CSRF_ENABLED=True,
 )
 
+# ---------- i18n ----------
+LANGUAGES = {"en": "English", "ru": "Русский", "kk": "Қазақша"}
+DEFAULT_LANG = "en"
 
-@app.before_request
-def make_session_expire():
-    session.permanent = True      
+TRANSLATIONS = {
+    "en": {
+        "site_name": "Student Marketplace", "home": "Home", "login": "Log in", "logout": "Log out",
+        "register": "Register", "my_listings": "My listings", "favourites": "Favourites",
+        "new_listing": "New listing", "search": "Search", "category": "Category",
+        "max_price": "Max price", "all_categories": "All categories", "title": "Title",
+        "description": "Description", "price": "Price (KZT)", "condition": "Condition",
+        "send": "Send", "message": "Message", "write_message": "Write a message...",
+        "mark_sold": "Mark as sold", "email": "Email", "password": "Password",
+        "full_name": "Full name", "student_id": "Student ID", "language": "Language",
+        "all_buyers": "All buyers", "filter": "Filter", "no_messages": "No messages yet.",
+        "reply_to": "Reply to",
+        "flash_login_first": "Please log in first.",
+        "flash_fill_all": "Fill in all fields. Password must be at least 6 characters.",
+        "flash_already_registered": "This student ID or email is already registered.",
+        "flash_welcome": "Welcome! Your account was created.",
+        "flash_wrong_login": "Wrong email or password.",
+        "flash_bad_listing": "Title is required and price must be a whole number of tenge, 0 or more.",
+        "flash_bad_category": "Invalid category or condition.",
+        "flash_published": "Listing published.",
+        "flash_sold": "Marked as sold. It no longer appears in search.",
+        "flash_login_to_save": "Please log in to save listings.",
+        "msg_empty": "Message cannot be empty.",
+        "msg_too_long": "Message is too long (max {n} characters).",
+        "msg_links": "Links are not allowed in messages.",
+        "msg_profanity": "Your message contains inappropriate language.",
+        "msg_too_fast": "You are sending messages too fast. Please wait a minute.",
+    },
+    "ru": {
+        "site_name": "Студенческий маркетплейс", "home": "Главная", "login": "Войти", "logout": "Выйти",
+        "register": "Регистрация", "my_listings": "Мои объявления", "favourites": "Избранное",
+        "new_listing": "Новое объявление", "search": "Поиск", "category": "Категория",
+        "max_price": "Макс. цена", "all_categories": "Все категории", "title": "Название",
+        "description": "Описание", "price": "Цена (тенге)", "condition": "Состояние",
+        "send": "Отправить", "message": "Сообщение", "write_message": "Напишите сообщение...",
+        "mark_sold": "Отметить как проданное", "email": "Эл. почта", "password": "Пароль",
+        "full_name": "ФИО", "student_id": "Студенческий ID", "language": "Язык",
+        "all_buyers": "Все покупатели", "filter": "Фильтр", "no_messages": "Сообщений пока нет.",
+        "reply_to": "Ответить",
+        "flash_login_first": "Сначала войдите в аккаунт.",
+        "flash_fill_all": "Заполните все поля. Пароль — не менее 6 символов.",
+        "flash_already_registered": "Этот студенческий ID или email уже зарегистрирован.",
+        "flash_welcome": "Добро пожаловать! Аккаунт создан.",
+        "flash_wrong_login": "Неверный email или пароль.",
+        "flash_bad_listing": "Нужно название, а цена — целое число тенге (0 или больше).",
+        "flash_bad_category": "Неверная категория или состояние.",
+        "flash_published": "Объявление опубликовано.",
+        "flash_sold": "Отмечено как проданное. Больше не отображается в поиске.",
+        "flash_login_to_save": "Войдите, чтобы сохранять объявления.",
+        "msg_empty": "Сообщение не может быть пустым.",
+        "msg_too_long": "Сообщение слишком длинное (максимум {n} символов).",
+        "msg_links": "Ссылки в сообщениях запрещены.",
+        "msg_profanity": "Сообщение содержит недопустимые выражения.",
+        "msg_too_fast": "Вы отправляете сообщения слишком часто. Подождите минуту.",
+    },
+    "kk": {
+        "site_name": "Студенттік маркетплейс", "home": "Басты бет", "login": "Кіру", "logout": "Шығу",
+        "register": "Тіркелу", "my_listings": "Менің хабарландыруларым", "favourites": "Таңдаулылар",
+        "new_listing": "Жаңа хабарландыру", "search": "Іздеу", "category": "Санат",
+        "max_price": "Макс. баға", "all_categories": "Барлық санаттар", "title": "Атауы",
+        "description": "Сипаттамасы", "price": "Бағасы (теңге)", "condition": "Жағдайы",
+        "send": "Жіберу", "message": "Хабарлама", "write_message": "Хабарлама жазыңыз...",
+        "mark_sold": "Сатылды деп белгілеу", "email": "Эл. пошта", "password": "Құпиясөз",
+        "full_name": "Аты-жөні", "student_id": "Студенттік ID", "language": "Тіл",
+        "all_buyers": "Барлық сатып алушылар", "filter": "Сүзгі", "no_messages": "Хабарламалар жоқ.",
+        "reply_to": "Жауап беру",
+        "flash_login_first": "Алдымен аккаунтқа кіріңіз.",
+        "flash_fill_all": "Барлық өрістерді толтырыңыз. Құпиясөз кемінде 6 таңба болуы керек.",
+        "flash_already_registered": "Бұл студенттік ID немесе email тіркелген.",
+        "flash_welcome": "Қош келдіңіз! Аккаунт құрылды.",
+        "flash_wrong_login": "Email немесе құпиясөз қате.",
+        "flash_bad_listing": "Атауы міндетті, баға — теңгемен бүтін сан (0 немесе одан көп).",
+        "flash_bad_category": "Санат немесе жағдайы қате.",
+        "flash_published": "Хабарландыру жарияланды.",
+        "flash_sold": "Сатылды деп белгіленді. Іздеуде көрінбейді.",
+        "flash_login_to_save": "Хабарландыруларды сақтау үшін кіріңіз.",
+        "msg_empty": "Хабарлама бос болмауы керек.",
+        "msg_too_long": "Хабарлама тым ұзын (ең көбі {n} таңба).",
+        "msg_links": "Хабарламаларда сілтемелерге тыйым салынған.",
+        "msg_profanity": "Хабарламада орынсыз сөздер бар.",
+        "msg_too_fast": "Хабарламаларды тым жиі жібересіз. Бір минут күтіңіз.",
+    },
+}
 
 
-@app.after_request
-def security_headers(resp):
-    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
-    resp.headers.setdefault("X-Frame-Options", "DENY")
-    resp.headers.setdefault("Referrer-Policy", "same-origin")
-    resp.headers.setdefault("Content-Security-Policy",
-                            "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-                            "script-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
-    if request.path.startswith(("/login", "/register", "/inbox", "/my", "/favourites", "/admin")):
-        resp.headers["Cache-Control"] = "no-store"
-    if app.config["SESSION_COOKIE_SECURE"]:
-        resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
-    return resp
+def get_lang():
+    code = request.cookies.get("lang")
+    if code in LANGUAGES:
+        return code
+    return request.accept_languages.best_match(list(LANGUAGES)) or DEFAULT_LANG
 
 
-# ---------- rate limiter (per IP address) ----------
-# Sliding window: remember the times of the last requests of every IP and refuse with HTTP 429
-# when there are too many in the window. Protects against brute force from one IP over many emails,
-# mass registration of fake accounts, listing spam and simple DoS / scraping.
-# (method, path or None = any path) -> (max requests, window in seconds). The first matching rule wins.
-RATE_LIMITS = [
-    ("POST", "/login",       10, 60),       # 10 login attempts per minute
-    ("POST", "/register",     5, 600),      # 5 new accounts per 10 minutes
-    ("POST", "/listing/new", 10, 600),      # 10 new listings per 10 minutes
-    ("POST", None,           30, 60),       # any other form: 30 per minute
-    (None,   None,          120, 60),       # any page: 120 per minute
+def t(key, **kwargs):
+    text = TRANSLATIONS.get(get_lang(), {}).get(key) or TRANSLATIONS[DEFAULT_LANG].get(key, key)
+    return text.format(**kwargs) if kwargs else text
+
+
+app.jinja_env.globals.update(t=t, current_lang=get_lang, LANGUAGES=LANGUAGES)
+
+
+# ---------- message filter ----------
+MAX_MESSAGE_LEN = 1000
+MAX_MESSAGES_PER_MINUTE = 5
+
+BANNED_STEMS = [
+    "fuck", "shit", "bitch", "asshole", "cunt",
+    "хуй", "хуе", "пизд", "блят", "бляд", "сука", "ебан", "ебат", "мудак", "залуп",
+    "сиктир", "амыңды", "жалбақ",
 ]
-app.config["RATELIMIT_ENABLED"] = True      # tests switch it off; TC-80 ... TC-82 check it
-_hits = defaultdict(deque)                  # (ip, rule index) -> times of recent requests
-_hits_lock = threading.Lock()
+URL_RE = re.compile(r"(https?://|www\.|t\.me/|\b[a-z0-9-]+\.(com|ru|kz|me|io|ly|net|org|xyz)\b)", re.I)
 
 
-def rate_limit_rule(method, path):
-    for i, (m, p, limit, window) in enumerate(RATE_LIMITS):
-        if (m is None or m == method) and (p is None or p == path):
-            return i, limit, window
+def normalize(text):
+    text = text.lower().replace("ё", "е")
+    return re.sub(r"[^\w\s]|_", "", text)
+
+
+def check_message(db, uid, text):
+    """Return None if the message is fine, otherwise the translation key of the error."""
+    if not text:
+        return "msg_empty"
+    if len(text) > MAX_MESSAGE_LEN:
+        return "msg_too_long"
+    if URL_RE.search(text):
+        return "msg_links"
+    clean = normalize(text)
+    if any(stem in clean for stem in BANNED_STEMS):
+        return "msg_profanity"
+    # assumes messages.sent_at defaults to CURRENT_TIMESTAMP (UTC)
+    recent = db.execute(
+        "SELECT COUNT(*) FROM messages WHERE sender_id = ? AND sent_at >= datetime('now', '-1 minute')",
+        (uid,)).fetchone()[0]
+    if recent >= MAX_MESSAGES_PER_MINUTE:
+        return "msg_too_fast"
     return None
 
 
-def rate_limit_hit(ip, method, path, now=None):
-    """Register one request. Returns 0 if allowed, otherwise the seconds to wait."""
-    rule = rate_limit_rule(method, path)
-    if rule is None:
-        return 0
-    i, limit, window = rule
-    now = time.monotonic() if now is None else now
-    with _hits_lock:
-        q = _hits[(ip, i)]
-        while q and q[0] <= now - window:   # forget requests older than the window
-            q.popleft()
-        if len(q) >= limit:
-            return int(q[0] + window - now) + 1
-        q.append(now)
-        if len(_hits) > 10000:              # memory guard: drop IPs with no recent requests
-            for k in [k for k, v in _hits.items() if not v]:
-                del _hits[k]
-    return 0
-
-
-def reset_rate_limits():
-    with _hits_lock:
-        _hits.clear()
-
-
-@app.before_request
-def check_rate_limit():
-    if not app.config["RATELIMIT_ENABLED"] or request.path.startswith("/static/"):
-        return None
-    # remote_addr is the real client when the app runs directly. Behind a proxy (nginx)
-    # use werkzeug's ProxyFix, never trust X-Forwarded-For from the client yourself.
-    wait = rate_limit_hit(request.remote_addr or "unknown", request.method, request.path)
-    if wait:
-        return (f"Too many requests. Try again in {wait} seconds.", 429,
-                {"Retry-After": str(wait), "Content-Type": "text/plain; charset=utf-8"})
-    return None
-
-
-# ---------- CSRF protection ----------
-
+# ---------- security: CSRF + headers ----------
 def csrf_token():
-    """One random token per session; every POST form must send it back."""
     if "csrf_token" not in session:
-        session["csrf_token"] = secrets.token_hex(32)
+        session["csrf_token"] = secrets.token_urlsafe(32)
     return session["csrf_token"]
 
 
 def csrf_field():
-    return Markup(f'<input type="hidden" name="csrf_token" value="{csrf_token()}">')
+    return Markup('<input type="hidden" name="csrf_token" value="%s">') % csrf_token()
 
 
 app.jinja_env.globals.update(csrf_token=csrf_token, csrf_field=csrf_field)
 
- 
+
 @app.before_request
 def check_csrf():
     if request.method == "POST" and app.config["CSRF_ENABLED"]:
         sent = request.form.get("csrf_token", "")
-        if not sent or not hmac.compare_digest(sent, session.get("csrf_token", "")):
+        expected = session.get("csrf_token", "")
+        if not expected or not hmac.compare_digest(sent, expected):
             abort(400, "CSRF token missing or invalid.")
 
 
-# ---------- database helpers ----------
+@app.after_request
+def security_headers(resp):
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "same-origin"
+    return resp
 
+
+# ---------- database ----------
 def get_db():
     if "db" not in g:
         g.db = sqlite3.connect(DB_PATH)
@@ -206,7 +211,6 @@ def close_db(_exc):
 
 
 def init_db():
-    """Create tables and test data. Seed users get the password 'password123'."""
     db = sqlite3.connect(DB_PATH)
     db.execute("PRAGMA foreign_keys = ON")
     with open(os.path.join(BASE_DIR, "schema.sql"), encoding="utf-8") as f:
@@ -218,103 +222,10 @@ def init_db():
     db.close()
 
 
-def migrate_db():
-    """Upgrade an old marketplace.db: add listings.image_path and messages.is_read if they are missing."""
-    db = sqlite3.connect(DB_PATH)
-    try:
-        listing_cols = {r[1] for r in db.execute("PRAGMA table_info(listings)")}
-        message_cols = {r[1] for r in db.execute("PRAGMA table_info(messages)")}
-        user_cols = {r[1] for r in db.execute("PRAGMA table_info(users)")}
-        for col in ("is_admin", "is_blocked"):
-            if user_cols and col not in user_cols:
-                db.execute(f"ALTER TABLE users ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0 CHECK ({col} IN (0, 1))")
-        if listing_cols and "image_path" not in listing_cols:
-            db.execute("ALTER TABLE listings ADD COLUMN image_path TEXT")
-        if message_cols and "is_read" not in message_cols:
-            db.execute("ALTER TABLE messages ADD COLUMN is_read INTEGER NOT NULL DEFAULT 0 CHECK (is_read IN (0, 1))")
-            db.execute("UPDATE messages SET is_read = 1")      # messages that already exist count as read
-        for col in ("course", "pickup_place"):
-            if listing_cols and col not in listing_cols:
-                db.execute(f"ALTER TABLE listings ADD COLUMN {col} TEXT")
-        if message_cols:
-            db.execute("CREATE INDEX IF NOT EXISTS idx_messages_unread ON messages(receiver_id, is_read)")
-        db.commit()
-    finally:
-        db.close()
-
-
-def update_schema():
-    """Add missing tables and indexes WITHOUT deleting any users or listings.
-    Takes schema.sql, removes the DROP TABLE lines and makes every CREATE safe (IF NOT EXISTS)."""
-    with open(os.path.join(BASE_DIR, "schema.sql"), encoding="utf-8") as f:
-        lines = [ln for ln in f.read().splitlines() if not ln.strip().upper().startswith("DROP TABLE")]
-    sql = "\n".join(lines)
-    for word in ("CREATE TABLE ", "CREATE UNIQUE INDEX ", "CREATE INDEX "):
-        sql = sql.replace(word, word + "IF NOT EXISTS ")
-    db = sqlite3.connect(DB_PATH)
-    try:
-        db.executescript(sql)
-        db.commit()
-    finally:
-        db.close()
-
-
-if os.path.exists(DB_PATH):
-    migrate_db()        # add missing columns to old tables
-    update_schema()     # add missing tables / indexes, keep all data
-
-
-# ---------- photo helpers ----------
-
-def detect_image_ext(head):
-    """Look at the first bytes of the file (not at its name) to see what kind of image it really is."""
-    if head.startswith(b"\xff\xd8\xff"):
-        return "jpg"
-    if head.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "png"
-    if head[:6] in (b"GIF87a", b"GIF89a"):
-        return "gif"
-    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
-        return "webp"
-    return None
-
-
-def save_photo(file):
-    """Save an uploaded photo. Returns (path, None) on success, (None, error) if invalid, (None, None) if no file."""
-    if file is None or not file.filename:
-        return None, None
-    ext = detect_image_ext(file.stream.read(12))
-    file.stream.seek(0)
-    if ext is None:
-        return None, "Photo must be a JPG, PNG, WEBP or GIF image."
-    os.makedirs(UPLOAD_DIR, exist_ok=True)
-    name = f"{uuid.uuid4().hex}.{ext}"                      # random name: no clashes, no unsafe user file names
-    file.save(os.path.join(UPLOAD_DIR, name))
-    return f"uploads/{name}", None
-
-
-def delete_photo(rel_path):
-    if rel_path:
-        try:
-            os.remove(os.path.join(UPLOAD_DIR, os.path.basename(rel_path)))
-        except OSError:
-            pass
-
-
-@app.errorhandler(413)
-def photo_too_big(_e):
-    flash(f"File is too large. Maximum size is {MAX_PHOTO_MB} MB.")
-    return redirect(request.path if request.method == "POST" else url_for("index"))
-
-
 def current_user():
     if "user_id" not in session:
         return None
-    user = get_db().execute("SELECT * FROM users WHERE user_id = ?", (session["user_id"],)).fetchone()
-    if user is None or user["is_blocked"]:
-        session.clear()               # blocked (or deleted) user is logged out on the next request
-        return None
-    return user
+    return get_db().execute("SELECT * FROM users WHERE user_id = ?", (session["user_id"],)).fetchone()
 
 
 @app.context_processor
@@ -324,64 +235,34 @@ def inject_user():
     if me:
         fav_ids = {r[0] for r in get_db().execute(
             "SELECT listing_id FROM favourites WHERE user_id = ?", (me["user_id"],))}
-    unread = 0
-    if me:
-        unread = get_db().execute(
-            "SELECT COUNT(*) FROM messages WHERE receiver_id = ? AND is_read = 0", (me["user_id"],)).fetchone()[0]
-    return {"me": me, "fav_ids": fav_ids, "unread": unread}
+    return {"me": me, "fav_ids": fav_ids}
+
+
+def safe_next(url):
+    """Allow redirects to local paths only."""
+    if url and url.startswith("/") and not url.startswith(("//", "/\\")) and "\\" not in url:
+        return url
+    return url_for("index")
 
 
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
-        if current_user() is None:
-            flash("Please log in first.")
+        if "user_id" not in session:
+            flash(t("flash_login_first"))
             return redirect(url_for("login", next=request.path))
         return view(*args, **kwargs)
     return wrapped
 
 
-# ---------- ratings ----------
-# SQL fragments: average rating and number of reviews of the seller of listing `l`
-SELLER_AVG_SQL = "(SELECT ROUND(AVG(r.rating), 1) FROM reviews r WHERE r.seller_id = l.seller_id) AS seller_avg"
-SELLER_N_SQL = "(SELECT COUNT(*) FROM reviews r WHERE r.seller_id = l.seller_id) AS seller_n"
+# ---------- routes ----------
+@app.route("/lang/<code>")
+def set_language(code):
+    resp = redirect(safe_next(request.args.get("next")))
+    if code in LANGUAGES:
+        resp.set_cookie("lang", code, max_age=60 * 60 * 24 * 365, samesite="Lax", httponly=True)
+    return resp
 
-
-def clean_course(text):
-    """'math 101' -> 'MATH101'. Returns (value, error)."""
-    text = (text or "").strip().upper().replace(" ", "")
-    if not text:
-        return None, None
-    if len(text) > MAX_COURSE_LEN or not re.fullmatch(r"[A-Z0-9-]+", text):
-        return None, "Course code: letters and digits only, e.g. MATH101."
-    return text, None
-
-
-def clean_pickup(text):
-    text = (text or "").strip()
-    if len(text) > MAX_PICKUP_LEN:
-        return None, f"Pickup place must be at most {MAX_PICKUP_LEN} characters."
-    return (text or None), None
-
-
-def can_review(db, item, uid):
-    """A student may review the seller only for a SOLD listing, only if they talked to the seller about it,
-    and only once per listing. Returns (True, '') or (False, reason)."""
-    if not uid or uid == item["seller_id"]:
-        return False, "Only buyers can review."
-    if item["status"] != "sold":
-        return False, "You can review the seller after the item is sold."
-    talked = db.execute("SELECT 1 FROM messages WHERE listing_id = ? AND sender_id = ? LIMIT 1",
-                        (item["listing_id"], uid)).fetchone()
-    if not talked:
-        return False, "Only students who messaged the seller about this item can review."
-    if db.execute("SELECT 1 FROM reviews WHERE listing_id = ? AND reviewer_id = ?",
-                  (item["listing_id"], uid)).fetchone():
-        return False, "You already reviewed this deal."
-    return True, ""
-
-
-# ---------- US-4: search ----------
 
 @app.route("/")
 def index():
@@ -389,15 +270,12 @@ def index():
     q = request.args.get("q", "").strip()
     category = request.args.get("category", "")
     max_price = request.args.get("max_price", "").strip()
-    condition = request.args.get("condition", "")
-    sort = request.args.get("sort", "price_asc")
 
-    course = request.args.get("course", "").strip().upper().replace(" ", "")
-    sql = f"""SELECT l.*, c.name AS category, u.full_name AS seller, {SELLER_AVG_SQL}, {SELLER_N_SQL}
+    sql = """SELECT l.*, c.name AS category, u.full_name AS seller
              FROM listings l
              JOIN categories c ON c.category_id = l.category_id
              JOIN users u ON u.user_id = l.seller_id
-             WHERE l.status = 'active' AND u.is_blocked = 0"""
+             WHERE l.status = 'active'"""
     params = []
     if q:
         sql += " AND (l.title LIKE ? OR l.description LIKE ?)"
@@ -408,57 +286,17 @@ def index():
     if max_price.isdigit():
         sql += " AND l.price <= ?"
         params.append(int(max_price))
-    if condition in ("new", "used"):
-        sql += " AND l.condition = ?"
-        params.append(condition)
-    if course:
-        sql += " AND l.course = ?"
-        params.append(course)
-    # only these fixed values can go into ORDER BY (user text is never put into the SQL)
-    order = {"price_asc": "l.price ASC", "price_desc": "l.price DESC",
-             "newest": "l.created_at DESC, l.listing_id DESC",
-             "rating": "seller_avg IS NULL, seller_avg DESC, l.price ASC"}
-    if sort not in order:
-        sort = "price_asc"
-    sql += " ORDER BY " + order[sort]
-
+    sql += " ORDER BY l.price"
     listings = db.execute(sql, params).fetchall()
-    # categories with the number of active listings (shown on the filter chips)
+
     categories = db.execute(
         """SELECT c.*, COUNT(l.listing_id) AS n FROM categories c
            LEFT JOIN listings l ON l.category_id = c.category_id AND l.status = 'active'
            GROUP BY c.category_id ORDER BY c.name""").fetchall()
-    courses = [r[0] for r in db.execute(
-        "SELECT DISTINCT course FROM listings WHERE status = 'active' AND course IS NOT NULL ORDER BY course")]
-    grouped = not (q or category or max_price or condition or course or sort != "price_asc")   # home page = sections by category
+    grouped = not (q or category or max_price)
     return render_template("index.html", listings=listings, categories=categories,
-                           q=q, category=category, max_price=max_price, grouped=grouped,
-                           condition=condition, sort=sort, course=course, courses=courses)
+                           q=q, category=category, max_price=max_price, grouped=grouped)
 
-
-# ---------- validation helpers ----------
-
-def is_kbtu_email(email):
-    return re.fullmatch(r"[a-z0-9._%+-]+@" + re.escape(ALLOWED_EMAIL_DOMAIN), email) is not None
-
-
-def password_problem(password):
-    """Return an error text, or None if the password is strong enough."""
-    if len(password) < PASSWORD_MIN_LEN:
-        return f"Password must be at least {PASSWORD_MIN_LEN} characters."
-    if not (re.search(r"[A-Za-z]", password) and re.search(r"\d", password)):
-        return "Password must contain at least one letter and one digit."
-    return None
-
-
-def recent_login_fails(email):
-    return get_db().execute(
-        """SELECT COUNT(*) FROM login_attempts
-           WHERE email = ? AND attempted_at > datetime('now', ?)""",
-        (email, f"-{LOGIN_WINDOW_MIN} minutes")).fetchone()[0]
-
-
-# ---------- US-1, US-2: register / login / logout ----------
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
@@ -466,19 +304,8 @@ def register():
         f = request.form
         student_id, name = f["student_id"].strip(), f["full_name"].strip()
         email, password = f["email"].strip().lower(), f["password"]
-        student_id = student_id.upper()
-        if not (student_id and name and email and password):
-            flash("Fill in all fields.")
-            return render_template("register.html")
-        if not STUDENT_ID_RE.match(student_id):
-            flash("Student ID must look like 24B031936.")
-            return render_template("register.html")
-        if not is_kbtu_email(email):
-            flash(f"Only university emails (@{ALLOWED_EMAIL_DOMAIN}) can register.")
-            return render_template("register.html")
-        problem = password_problem(password)
-        if problem:
-            flash(problem)
+        if not (student_id and name and email and len(password) >= 6):
+            flash(t("flash_fill_all"))
             return render_template("register.html")
         try:
             db = get_db()
@@ -487,12 +314,11 @@ def register():
                 (student_id, name, email, generate_password_hash(password)))
             db.commit()
         except sqlite3.IntegrityError:
-            flash("This student ID or email is already registered.")
+            flash(t("flash_already_registered"))
             return render_template("register.html")
         session.clear()
         session["user_id"] = cur.lastrowid
-        csrf_token()
-        flash("Welcome! Your account was created.")
+        flash(t("flash_welcome"))
         return redirect(url_for("index"))
     return render_template("register.html")
 
@@ -500,39 +326,21 @@ def register():
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
-        db = get_db()
         email = request.form["email"].strip().lower()
-        if recent_login_fails(email) >= MAX_LOGIN_FAILS:
-            flash(f"Too many failed attempts. Try again in {LOGIN_WINDOW_MIN} minutes.")
-            return render_template("login.html"), 429
-        user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        user = get_db().execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
         if user and check_password_hash(user["password_hash"], request.form["password"]):
-            if user["is_blocked"]:
-                flash("This account is blocked. Contact the administrator.")
-                return render_template("login.html"), 403
-            db.execute("DELETE FROM login_attempts WHERE email = ?", (email,))
-            db.commit()
             session.clear()
             session["user_id"] = user["user_id"]
-            csrf_token()
             return redirect(safe_next(request.args.get("next")))
-        db.execute("INSERT INTO login_attempts (email, ip) VALUES (?, ?)", (email, request.remote_addr))
-        db.commit()
-        left = MAX_LOGIN_FAILS - recent_login_fails(email)
-        if left > 0:
-            flash(f"Wrong email or password. Attempts left: {left}.")
-        else:
-            flash(f"Wrong email or password. Login locked for {LOGIN_WINDOW_MIN} minutes.")
+        flash(t("flash_wrong_login"))
     return render_template("login.html")
 
 
-@app.route("/logout")
+@app.route("/logout", methods=["POST"])
 def logout():
     session.clear()
     return redirect(url_for("index"))
 
-
-# ---------- US-3: post a listing ----------
 
 @app.route("/listing/new", methods=["GET", "POST"])
 @login_required
@@ -543,43 +351,26 @@ def new_listing():
         f = request.form
         title, price = f["title"].strip(), f["price"].strip()
         if not title or not price.isdigit():
-            flash("Title is required and price must be a whole number of tenge, 0 or more.")
-            return render_template("new_listing.html", categories=categories, suggestions=PICKUP_SUGGESTIONS)
-        if len(title) > MAX_TITLE_LEN:  # BUG-03
-            flash(f"Title must be at most {MAX_TITLE_LEN} characters.")
-            return render_template("new_listing.html", categories=categories, suggestions=PICKUP_SUGGESTIONS)
-        course, err = clean_course(f.get("course"))
-        pickup, err2 = clean_pickup(f.get("pickup_place"))
-        if err or err2:
-            flash(err or err2)
-            return render_template("new_listing.html", categories=categories, suggestions=PICKUP_SUGGESTIONS)
-        photo_path, photo_error = save_photo(request.files.get("photo"))
-        if photo_error:
-            flash(photo_error)
-            return render_template("new_listing.html", categories=categories, suggestions=PICKUP_SUGGESTIONS)
+            flash(t("flash_bad_listing"))
+            return render_template("new_listing.html", categories=categories)
         try:
             cur = db.execute(
-                """INSERT INTO listings (seller_id, category_id, title, description, price, condition, image_path,
-                                         course, pickup_place)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                """INSERT INTO listings (seller_id, category_id, title, description, price, condition)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
                 (session["user_id"], f["category_id"], title, f["description"].strip(),
-                 int(price), f["condition"], photo_path, course, pickup))
+                 int(price), f["condition"]))
             db.commit()
         except sqlite3.IntegrityError:
-            delete_photo(photo_path)
-            flash("Invalid category or condition.")
-            return render_template("new_listing.html", categories=categories, suggestions=PICKUP_SUGGESTIONS)
-        flash("Listing published.")
+            flash(t("flash_bad_category"))
+            return render_template("new_listing.html", categories=categories)
+        flash(t("flash_published"))
         return redirect(url_for("listing", listing_id=cur.lastrowid))
-    return render_template("new_listing.html", categories=categories, suggestions=PICKUP_SUGGESTIONS)
+    return render_template("new_listing.html", categories=categories)
 
-
-# ---------- listing page + US-5 messages ----------
 
 def get_listing(listing_id):
     row = get_db().execute(
-        f"""SELECT l.*, c.name AS category, u.full_name AS seller, u.email AS seller_email,
-                  {SELLER_AVG_SQL}, {SELLER_N_SQL}
+        """SELECT l.*, c.name AS category, u.full_name AS seller, u.email AS seller_email
            FROM listings l JOIN categories c ON c.category_id = l.category_id
            JOIN users u ON u.user_id = l.seller_id WHERE l.listing_id = ?""",
         (listing_id,)).fetchone()
@@ -598,169 +389,56 @@ def listing(listing_id):
         if not uid:
             return redirect(url_for("login", next=request.path))
         text = request.form.get("text", "").strip()
-        # buyer writes to the seller; seller replies to the chosen buyer
         if uid != item["seller_id"]:
             receiver = item["seller_id"]
         else:
-            receiver = request.form.get("receiver_id", type=int)
-            # the seller may only reply to someone who already wrote about this listing
-            wrote = db.execute("SELECT 1 FROM messages WHERE listing_id = ? AND sender_id = ? LIMIT 1",
-                               (listing_id, receiver)).fetchone()
-            if not wrote:
-                abort(403)
-        if not text or receiver == uid:
-            return redirect(url_for("listing", listing_id=listing_id))
-        if len(text) > MAX_MESSAGE_LEN:
-            flash(f"Message is too long (max {MAX_MESSAGE_LEN} characters).")
-            return redirect(url_for("listing", listing_id=listing_id))
-        sent = db.execute(
-            "SELECT COUNT(*) FROM messages WHERE sender_id = ? AND sent_at > datetime('now', ?)",
-            (uid, f"-{MESSAGE_WINDOW_SEC} seconds")).fetchone()[0]
-        if sent >= MAX_MESSAGES:
-            flash("You are sending messages too fast. Wait a minute and try again.")
-            return redirect(url_for("listing", listing_id=listing_id))
-        db.execute("INSERT INTO messages (listing_id, sender_id, receiver_id, text) VALUES (?, ?, ?, ?)",
-                   (listing_id, uid, receiver, text))
-        db.commit()
+            # seller may reply only to a buyer who already wrote about this listing
+            rid = request.form.get("receiver_id", "")
+            receiver = int(rid) if rid.isdigit() else 0
+            if not db.execute("SELECT 1 FROM messages WHERE listing_id = ? AND sender_id = ?",
+                              (listing_id, receiver)).fetchone():
+                receiver = 0
+        if receiver and receiver != uid:
+            error = check_message(db, uid, text)
+            if error:
+                flash(t(error, n=MAX_MESSAGE_LEN))
+            else:
+                db.execute("INSERT INTO messages (listing_id, sender_id, receiver_id, text) VALUES (?, ?, ?, ?)",
+                           (listing_id, uid, receiver, text))
+                db.commit()
         return redirect(url_for("listing", listing_id=listing_id))
 
     messages, buyers = [], []
+    buyer_filter = request.args.get("buyer", "")
     if uid:
-        # each user sees only conversations they take part in
-        messages = db.execute(
-            """SELECT m.*, s.full_name AS sender FROM messages m JOIN users s ON s.user_id = m.sender_id
-               WHERE m.listing_id = ? AND (m.sender_id = ? OR m.receiver_id = ?)
-               ORDER BY m.sent_at, m.message_id""", (listing_id, uid, uid)).fetchall()
+        sql = """SELECT m.*, s.full_name AS sender FROM messages m JOIN users s ON s.user_id = m.sender_id
+                 WHERE m.listing_id = ? AND (m.sender_id = ? OR m.receiver_id = ?)"""
+        params = [listing_id, uid, uid]
+        if uid == item["seller_id"] and buyer_filter.isdigit():
+            sql += " AND (m.sender_id = ? OR m.receiver_id = ?)"
+            params += [int(buyer_filter), int(buyer_filter)]
+        sql += " ORDER BY m.sent_at, m.message_id"
+        messages = db.execute(sql, params).fetchall()
         if uid == item["seller_id"]:
             buyers = db.execute(
                 """SELECT DISTINCT u.user_id, u.full_name FROM messages m JOIN users u ON u.user_id = m.sender_id
                    WHERE m.listing_id = ? AND m.sender_id <> ?""", (listing_id, uid)).fetchall()
-        # the person opened the conversation -> messages sent to them become read
-        # (`messages` above still holds the old values, so the page can mark them "New")
-        db.execute("UPDATE messages SET is_read = 1 WHERE listing_id = ? AND receiver_id = ? AND is_read = 0",
-                   (listing_id, uid))
-        db.commit()
-    # how many students saved this listing
-    saved_by = db.execute("SELECT COUNT(*) FROM favourites WHERE listing_id = ?", (listing_id,)).fetchone()[0]
-    may_review, review_note = can_review(db, item, uid)
-    reviews = db.execute(
-        """SELECT r.*, u.full_name AS reviewer FROM reviews r JOIN users u ON u.user_id = r.reviewer_id
-           WHERE r.listing_id = ? ORDER BY r.review_id DESC""", (listing_id,)).fetchall()
-    return render_template("listing.html", item=item, messages=messages, buyers=buyers, saved_by=saved_by,
-                           buyer_id=request.args.get("buyer", type=int),
-                           may_review=may_review, review_note=review_note, reviews=reviews)
+    return render_template("listing.html", item=item, messages=messages, buyers=buyers,
+                           buyer_filter=buyer_filter)
 
-
-# ---------- inbox: all my conversations ----------
-
-@app.route("/inbox")
-@login_required
-def inbox():
-    uid = session["user_id"]
-    rows = get_db().execute(
-        """SELECT m.*, l.title, l.image_path,
-                  CASE WHEN m.sender_id = :u THEN m.receiver_id ELSE m.sender_id END AS other_id,
-                  o.full_name AS other_name
-           FROM messages m
-           JOIN listings l ON l.listing_id = m.listing_id
-           JOIN users o ON o.user_id = CASE WHEN m.sender_id = :u THEN m.receiver_id ELSE m.sender_id END
-           WHERE m.sender_id = :u OR m.receiver_id = :u
-           ORDER BY m.sent_at DESC, m.message_id DESC""", {"u": uid}).fetchall()
-    chats = {}   # one conversation = one listing + one other person; newest message comes first
-    for m in rows:
-        key = (m["listing_id"], m["other_id"])
-        if key not in chats:
-            chats[key] = {"title": m["title"], "image_path": m["image_path"], "other_name": m["other_name"],
-                          "last_text": m["text"], "last_at": m["sent_at"], "last_mine": m["sender_id"] == uid,
-                          "unread": 0,
-                          "url": url_for("listing", listing_id=m["listing_id"], buyer=m["other_id"]) + "#messages"}
-        if m["receiver_id"] == uid and not m["is_read"]:
-            chats[key]["unread"] += 1
-    return render_template("inbox.html", chats=list(chats.values()))
-
-
-# ---------- US-6: mark as sold (owner only) ----------
 
 @app.route("/listing/<int:listing_id>/sold", methods=["POST"])
 @login_required
 def mark_sold(listing_id):
     item = get_listing(listing_id)
     if item["seller_id"] != session["user_id"]:
-        abort(403)  # only the owner may change the listing
+        abort(403)
     db = get_db()
     db.execute("UPDATE listings SET status = 'sold' WHERE listing_id = ?", (listing_id,))
     db.commit()
-    flash("Marked as sold. It no longer appears in search.")
+    flash(t("flash_sold"))
     return redirect(url_for("listing", listing_id=listing_id))
 
-
-# ---------- edit / delete listing (owner only) ----------
-
-@app.route("/listing/<int:listing_id>/edit", methods=["GET", "POST"])
-@login_required
-def edit_listing(listing_id):
-    item = get_listing(listing_id)
-    if item["seller_id"] != session["user_id"]:
-        abort(403)
-    db = get_db()
-    categories = db.execute("SELECT * FROM categories ORDER BY name").fetchall()
-    if request.method == "POST":
-        f = request.form
-        title, price = f["title"].strip(), f["price"].strip()
-        if not title or not price.isdigit():
-            flash("Title is required and price must be a whole number of tenge, 0 or more.")
-            return render_template("new_listing.html", categories=categories, item=item, suggestions=PICKUP_SUGGESTIONS)
-        if len(title) > MAX_TITLE_LEN:  # BUG-03
-            flash(f"Title must be at most {MAX_TITLE_LEN} characters.")
-            return render_template("new_listing.html", categories=categories, item=item, suggestions=PICKUP_SUGGESTIONS)
-        course, err = clean_course(f.get("course"))
-        pickup, err2 = clean_pickup(f.get("pickup_place"))
-        if err or err2:
-            flash(err or err2)
-            return render_template("new_listing.html", categories=categories, item=item, suggestions=PICKUP_SUGGESTIONS)
-        photo_path, photo_error = save_photo(request.files.get("photo"))
-        if photo_error:
-            flash(photo_error)
-            return render_template("new_listing.html", categories=categories, item=item, suggestions=PICKUP_SUGGESTIONS)
-        new_path = item["image_path"]
-        if photo_path:                       # a new photo replaces the old one
-            new_path = photo_path
-        elif f.get("remove_photo"):          # "Remove photo" checkbox
-            new_path = None
-        try:
-            db.execute(
-                """UPDATE listings SET category_id = ?, title = ?, description = ?, price = ?, condition = ?,
-                          image_path = ?, course = ?, pickup_place = ?
-                   WHERE listing_id = ?""",
-                (f["category_id"], title, f["description"].strip(), int(price), f["condition"],
-                 new_path, course, pickup, listing_id))
-            db.commit()
-        except sqlite3.IntegrityError:
-            delete_photo(photo_path)
-            flash("Invalid category or condition.")
-            return render_template("new_listing.html", categories=categories, item=item, suggestions=PICKUP_SUGGESTIONS)
-        if new_path != item["image_path"]:
-            delete_photo(item["image_path"])   # old file is no longer used
-        flash("Listing updated.")
-        return redirect(url_for("listing", listing_id=listing_id))
-    return render_template("new_listing.html", categories=categories, item=item, suggestions=PICKUP_SUGGESTIONS)
-
-
-@app.route("/listing/<int:listing_id>/delete", methods=["POST"])
-@login_required
-def delete_listing(listing_id):
-    item = get_listing(listing_id)
-    if item["seller_id"] != session["user_id"]:
-        abort(403)
-    db = get_db()
-    db.execute("DELETE FROM listings WHERE listing_id = ?", (listing_id,))  # messages/favourites cascade
-    db.commit()
-    delete_photo(item["image_path"])
-    flash("Listing deleted.")
-    return redirect(url_for("my_listings"))
-
-
-# ---------- US-7: my listings ----------
 
 @app.route("/my")
 @login_required
@@ -771,71 +449,13 @@ def my_listings():
     return render_template("my_listings.html", listings=rows)
 
 
-# ---------- ratings and feedback ----------
-
-@app.route("/listing/<int:listing_id>/review", methods=["POST"])
-@login_required
-def add_review(listing_id):
-    db = get_db()
-    item = get_listing(listing_id)
-    uid = session["user_id"]
-    ok, reason = can_review(db, item, uid)
-    if not ok:
-        flash(reason)
-        return redirect(url_for("listing", listing_id=listing_id))
-    rating = request.form.get("rating", type=int)
-    comment = request.form.get("comment", "").strip()
-    if rating is None or not 1 <= rating <= 5:
-        flash("Choose a rating from 1 to 5 stars.")
-        return redirect(url_for("listing", listing_id=listing_id) + "#reviews")
-    if len(comment) > MAX_REVIEW_LEN:
-        flash(f"Feedback is too long (max {MAX_REVIEW_LEN} characters).")
-        return redirect(url_for("listing", listing_id=listing_id) + "#reviews")
-    db.execute("INSERT INTO reviews (listing_id, seller_id, reviewer_id, rating, comment) VALUES (?, ?, ?, ?, ?)",
-               (listing_id, item["seller_id"], uid, rating, comment or None))
-    db.commit()
-    flash("Thank you! Your review was saved.")
-    return redirect(url_for("listing", listing_id=listing_id) + "#reviews")
-
-
-@app.route("/seller/<int:user_id>")
-def seller_profile(user_id):
-    db = get_db()
-    seller = db.execute("SELECT user_id, full_name, created_at FROM users WHERE user_id = ?", (user_id,)).fetchone()
-    if seller is None:
-        abort(404)
-    summary = db.execute("SELECT ROUND(AVG(rating), 1) AS avg, COUNT(*) AS n FROM reviews WHERE seller_id = ?",
-                         (user_id,)).fetchone()
-    # how many reviews for each star count (5 -> 1)
-    dist = {r["rating"]: r["n"] for r in db.execute(
-        "SELECT rating, COUNT(*) AS n FROM reviews WHERE seller_id = ? GROUP BY rating", (user_id,))}
-    reviews = db.execute(
-        """SELECT r.*, u.full_name AS reviewer, l.title FROM reviews r
-           JOIN users u ON u.user_id = r.reviewer_id JOIN listings l ON l.listing_id = r.listing_id
-           WHERE r.seller_id = ? ORDER BY r.review_id DESC""", (user_id,)).fetchall()
-    sold = db.execute("SELECT COUNT(*) FROM listings WHERE seller_id = ? AND status = 'sold'", (user_id,)).fetchone()[0]
-    active = db.execute(
-        """SELECT l.*, c.name AS category FROM listings l JOIN categories c ON c.category_id = l.category_id
-           WHERE l.seller_id = ? AND l.status = 'active' ORDER BY l.created_at DESC""", (user_id,)).fetchall()
-    return render_template("seller.html", seller=seller, summary=summary, dist=dist, reviews=reviews,
-                           sold=sold, active=active)
-
-
-# ---------- favourites ----------
-
-def safe_next(url):
-    """Only allow redirects to local paths."""
-    # a backslash is refused too: browsers read "/\evil.com" as "//evil.com" (another site)
-    return url if url and url.startswith("/") and not url.startswith("//") and "\\" not in url else url_for("index")
-
-
 @app.route("/listing/<int:listing_id>/favourite", methods=["POST"])
 def toggle_favourite(listing_id):
     back = safe_next(request.form.get("next"))
     if "user_id" not in session:
-        flash("Please log in to save listings.")
+        flash(t("flash_login_to_save"))
         return redirect(url_for("login", next=back))
-    get_listing(listing_id)  # 404 if it does not exist
+    get_listing(listing_id)
     db = get_db()
     removed = db.execute("DELETE FROM favourites WHERE user_id = ? AND listing_id = ?",
                          (session["user_id"], listing_id)).rowcount
@@ -846,156 +466,20 @@ def toggle_favourite(listing_id):
     return redirect(back)
 
 
-
 @app.route("/favourites")
 @login_required
 def favourites():
     rows = get_db().execute(
-        f"""SELECT l.*, c.name AS category, u.full_name AS seller, {SELLER_AVG_SQL}, {SELLER_N_SQL}
+        """SELECT l.*, c.name AS category, u.full_name AS seller
            FROM favourites f JOIN listings l ON l.listing_id = f.listing_id
            JOIN categories c ON c.category_id = l.category_id
            JOIN users u ON u.user_id = l.seller_id
-           WHERE f.user_id = ? AND l.status = 'active'
+           WHERE f.user_id = ? AND l.status <> 'hidden'
            ORDER BY f.favourite_id DESC""", (session["user_id"],)).fetchall()
     return render_template("favourites.html", listings=rows)
-
-
-# ---------- Analytics: marketplace statistics ----------
-
-def get_stats(db):
-    """Collect the numbers for the /stats page with SQL (COUNT, AVG, MIN, MAX, GROUP BY)."""
-    # 1. how many listings have each status: active / sold / hidden
-    by_status = {r["status"]: r["n"] for r in db.execute(
-        "SELECT status, COUNT(*) AS n FROM listings GROUP BY status")}
-
-    # 2. per category: number of active listings and their average, lowest and highest price
-    by_category = db.execute(
-        """SELECT c.name,
-                  COUNT(l.listing_id)        AS active,
-                  CAST(ROUND(AVG(l.price)) AS INTEGER) AS avg_price,
-                  MIN(l.price)               AS min_price,
-                  MAX(l.price)               AS max_price
-           FROM categories c
-           LEFT JOIN listings l ON l.category_id = c.category_id AND l.status = 'active'
-           GROUP BY c.category_id
-           ORDER BY active DESC, c.name""").fetchall()
-
-    # 3. top 3 listings saved to favourites most often
-    top_favourites = db.execute(
-        """SELECT l.listing_id, l.title, COUNT(f.favourite_id) AS saves
-           FROM favourites f JOIN listings l ON l.listing_id = f.listing_id
-           GROUP BY l.listing_id
-           ORDER BY saves DESC, l.listing_id
-           LIMIT 3""").fetchall()
-
-    # 4. overall totals
-    totals = {
-        "users": db.execute("SELECT COUNT(*) FROM users").fetchone()[0],
-        "listings": db.execute("SELECT COUNT(*) FROM listings").fetchone()[0],
-        "messages": db.execute("SELECT COUNT(*) FROM messages").fetchone()[0],
-    }
-    return {"by_status": by_status, "by_category": by_category,
-            "top_favourites": top_favourites, "totals": totals}
-
-
-@app.route("/stats")
-def stats():
-    return render_template("stats.html", s=get_stats(get_db()))
-
-
-
-# ---------- admin panel ----------
-# Only users with users.is_admin = 1. Guests are sent to login, other students get 403.
-# Admin can block / unblock students and hide / show / delete listings. Every action is written to admin_log.
-
-def admin_required(view):
-    @wraps(view)
-    def wrapped(*args, **kwargs):
-        me = current_user()
-        if me is None:
-            flash("Please log in first.")
-            return redirect(url_for("login", next=request.path))
-        if not me["is_admin"]:
-            abort(403)
-        return view(*args, **kwargs)
-    return wrapped
-
-
-def log_admin(db, action, target):
-    db.execute("INSERT INTO admin_log (admin_id, action, target) VALUES (?, ?, ?)",
-               (session["user_id"], action, target))
-
-
-@app.route("/admin")
-@admin_required
-def admin():
-    db = get_db()
-    q = request.args.get("q", "").strip()
-    like = f"%{q}%"
-    users = db.execute(
-        """SELECT u.*, (SELECT COUNT(*) FROM listings l WHERE l.seller_id = u.user_id) AS n_listings
-           FROM users u WHERE u.full_name LIKE ? OR u.email LIKE ? OR u.student_id LIKE ?
-           ORDER BY u.is_admin DESC, u.user_id""", (like, like, like)).fetchall()
-    listings = db.execute(
-        """SELECT l.listing_id, l.title, l.price, l.status, u.full_name AS seller, u.is_blocked
-           FROM listings l JOIN users u ON u.user_id = l.seller_id
-           WHERE l.title LIKE ? OR u.full_name LIKE ?
-           ORDER BY l.listing_id DESC""", (like, like)).fetchall()
-    log = db.execute(
-        """SELECT a.*, u.full_name AS admin FROM admin_log a JOIN users u ON u.user_id = a.admin_id
-           ORDER BY a.log_id DESC LIMIT 20""").fetchall()
-    return render_template("admin.html", users=users, listings=listings, log=log, q=q,
-                           totals=get_stats(db)["totals"])
-
-
-@app.route("/admin/user/<int:user_id>/block", methods=["POST"])
-@admin_required
-def admin_toggle_block(user_id):
-    db = get_db()
-    user = db.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
-    if user is None:
-        abort(404)
-    if user["is_admin"]:
-        flash("Administrators cannot be blocked.")
-        return redirect(url_for("admin"))
-    new = 0 if user["is_blocked"] else 1
-    db.execute("UPDATE users SET is_blocked = ? WHERE user_id = ?", (new, user_id))
-    log_admin(db, "block_user" if new else "unblock_user", f"user:{user_id}")
-    db.commit()
-    flash(f"{user['full_name']} is {'blocked' if new else 'unblocked'}.")
-    return redirect(url_for("admin"))
-
-
-@app.route("/admin/listing/<int:listing_id>/hide", methods=["POST"])
-@admin_required
-def admin_toggle_hide(listing_id):
-    db = get_db()
-    item = get_listing(listing_id)
-    new = "active" if item["status"] == "hidden" else "hidden"
-    if item["status"] == "sold":
-        flash("Sold listings cannot be hidden or shown.")
-        return redirect(url_for("admin"))
-    db.execute("UPDATE listings SET status = ? WHERE listing_id = ?", (new, listing_id))
-    log_admin(db, "show_listing" if new == "active" else "hide_listing", f"listing:{listing_id}")
-    db.commit()
-    flash(f"Listing {'shown' if new == 'active' else 'hidden'}.")
-    return redirect(url_for("admin"))
-
-
-@app.route("/admin/listing/<int:listing_id>/delete", methods=["POST"])
-@admin_required
-def admin_delete_listing(listing_id):
-    db = get_db()
-    item = get_listing(listing_id)
-    db.execute("DELETE FROM listings WHERE listing_id = ?", (listing_id,))   # messages/favourites/reviews cascade
-    log_admin(db, "delete_listing", f"listing:{listing_id}")
-    db.commit()
-    delete_photo(item["image_path"])
-    flash("Listing deleted.")
-    return redirect(url_for("admin"))
 
 
 if __name__ == "__main__":
     if not os.path.exists(DB_PATH):
         init_db()
-    app.run(debug=os.environ.get("FLASK_DEBUG", "0") == "1")
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1")
