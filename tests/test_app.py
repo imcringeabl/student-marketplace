@@ -1,6 +1,7 @@
 """Automated tests for the main user process.  Run:  python -m pytest -v
-Each test = one test case (TC) from the Status Check Pack. 95 test cases: TC-01 ... TC-95."""
+Each test = one test case (TC) from the Status Check Pack. 100 test cases: TC-01 ... TC-100."""
 import os
+import re
 import sqlite3
 import tempfile
 
@@ -982,3 +983,68 @@ def test_tc95_env_file_is_loaded_but_real_env_wins(tmp_path, monkeypatch):
     assert os.environ["SM_TEST_A"] == "from file"
     assert os.environ["SM_TEST_B"] == "real"
     marketplace.load_env_file(str(tmp_path / "missing.env"))      # no file -> nothing happens
+
+
+# ---------- Week 14: security tests TC-96 ... TC-100 (Altyngul) ----------
+
+def test_tc96_xss_in_title_and_message_is_escaped(client):
+    # XSS: HTML/JavaScript typed by a user is shown as text, never run in other users' browsers
+    attack = "<script>alert('xss')</script>"
+    login(client)
+    r = client.post("/listing/new", data=listing_form(title="Book " + attack, description=attack))
+    listing_url = r.headers["Location"]
+    client.get("/logout")
+    login(client, email="madina@kbtu.kz")
+    client.post(listing_url, data={"text": "Hi " + attack})
+    for page in (client.get(listing_url).data, client.get("/?q=Book").data):
+        assert attack.encode() not in page                              # the raw script tag is never in the HTML
+        assert b"&lt;script&gt;" in page                                # it is shown as harmless text
+
+
+def test_tc97_sql_injection_in_search_and_login_does_nothing(client):
+    # SQL injection: quotes and SQL in the search box or the login form are treated as plain text
+    r = client.get("/?q=' OR '1'='1")
+    assert r.status_code == 200
+    assert b"Calculus textbook" not in r.data                           # no listing matches this text
+    # classic attack: with SQL glued together this would find the first user and log in with the demo password
+    r = client.post("/login", data={"email": "nobody@kbtu.kz' OR '1'='1", "password": "password123"},
+                    follow_redirects=True)
+    assert b"Wrong email or password" in r.data                         # not logged in
+    assert client.get("/my").status_code == 302                          # still a guest
+    assert count_rows("SELECT COUNT(*) FROM users") == 11               # tables are untouched
+    assert count_rows("SELECT COUNT(*) FROM listings") == 20
+
+
+def test_tc98_login_does_not_reveal_which_emails_exist(client):
+    # User enumeration: a wrong password and an unknown email get exactly the same answer
+    wrong_password = login(client, email="aruzhan@kbtu.kz", password="wrongpass1")
+    unknown_email = login(client, email="nobody@kbtu.kz", password="wrongpass1")
+    assert wrong_password.status_code == unknown_email.status_code == 200
+    assert b"Wrong email or password. Attempts left: 4." in wrong_password.data
+    assert b"Wrong email or password. Attempts left: 4." in unknown_email.data
+
+
+def test_tc99_password_hashes_never_shown_on_pages(client):
+    # Data leak: no page, even the admin panel, shows a password hash
+    login(client, email="admin@kbtu.kz")
+    pages = ["/", "/listing/1", "/seller/1", "/stats", "/admin", "/my", "/favourites", "/inbox"]
+    for url in pages:
+        r = client.get(url)
+        assert r.status_code == 200, url
+        assert b"scrypt:" not in r.data and b"pbkdf2:" not in r.data, url
+
+
+def test_tc100_uploaded_file_name_is_not_trusted(client):
+    # Path traversal: a photo named "../../evil.png" is saved under a random name inside the uploads folder only
+    login(client)
+    new_listing_with_photo(client, filename="../../evil.png", title="Traversal photo")
+    db = sqlite3.connect(marketplace.DB_PATH)
+    stored = db.execute("SELECT image_path FROM listings WHERE title = 'Traversal photo'").fetchone()[0]
+    db.close()
+    assert re.fullmatch(r"uploads/[0-9a-f]{32}\.png", stored)            # random name, user's name is ignored
+    assert "evil" not in stored and ".." not in stored
+    assert os.listdir(marketplace.UPLOAD_DIR) == [os.path.basename(stored)]
+    one_up = os.path.dirname(marketplace.UPLOAD_DIR)
+    two_up = os.path.dirname(one_up)
+    assert not os.path.exists(os.path.join(one_up, "evil.png"))         # nothing was written outside uploads
+    assert not os.path.exists(os.path.join(two_up, "evil.png"))
