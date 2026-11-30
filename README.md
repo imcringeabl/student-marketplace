@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Lecture time** | _to be added_ |
-| **Group** | _to be added_ |
+| **Lecture time** | _Monday 16:00-19:00_ |
+| **Group** | _11-Student Marketplace_ |
 | **Team** | Team 11 |
 | **Project** | Student Marketplace — a buy and sell platform for KBTU students |
 
