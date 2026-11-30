@@ -20,6 +20,10 @@ DB_PATH = os.path.join(BASE_DIR, "marketplace.db")
 app = Flask(__name__)
 
 
+# ---------- secret key ----------
+# The secret key signs the session cookie: whoever knows it can forge a login as any user.
+# So it is never written in the code. Order: 1) SECRET_KEY env variable, 2) a random key
+# generated once and kept in instance/secret_key (this file is in .gitignore, never committed).
 SECRET_KEY_FILE = os.path.join(BASE_DIR, "instance", "secret_key")
 MIN_SECRET_LEN = 32
 
@@ -66,6 +70,168 @@ MAX_PICKUP_LEN = 40
 PICKUP_SUGGESTIONS = ["Library", "Main hall", "Canteen", "Dorm 1", "Dorm 2", "Sports hall"]
 MAX_TITLE_LEN = 100           # BUG-03: very long titles broke the listing page on phones
 app.config["CSRF_ENABLED"] = True   # tests switch it off; test_tc39 checks it
+
+# i18n by bekbossynminsiz (commit 2180f5e), merged into the full app
+# ---------- i18n ----------
+LANGUAGES = {"en": "English", "ru": "Русский", "kk": "Қазақша"}
+DEFAULT_LANG = "en"
+
+TRANSLATIONS = {
+    "en": {
+        "site_name": "Student Marketplace", "home": "Home", "login": "Log in", "logout": "Log out",
+        "register": "Register", "my_listings": "My listings", "favourites": "Favourites",
+        "new_listing": "New listing", "search": "Search", "category": "Category",
+        "max_price": "Max price", "all_categories": "All categories", "title": "Title",
+        "description": "Description", "price": "Price (KZT)", "condition": "Condition",
+        "send": "Send", "message": "Message", "write_message": "Write a message...",
+        "mark_sold": "Mark as sold", "email": "Email", "password": "Password",
+        "full_name": "Full name", "student_id": "Student ID", "language": "Language",
+        "all_buyers": "All buyers", "filter": "Filter", "no_messages": "No messages yet.",
+        "reply_to": "Reply to",
+        "flash_login_first": "Please log in first.",
+        "flash_fill_all": "Fill in all fields. Password must be at least 6 characters.",
+        "flash_already_registered": "This student ID or email is already registered.",
+        "flash_welcome": "Welcome! Your account was created.",
+        "flash_wrong_login": "Wrong email or password.",
+        "flash_bad_listing": "Title is required and price must be a whole number of tenge, 0 or more.",
+        "flash_bad_category": "Invalid category or condition.",
+        "flash_published": "Listing published.",
+        "flash_sold": "Marked as sold. It no longer appears in search.",
+        "flash_login_to_save": "Please log in to save listings.",
+        "msg_empty": "Message cannot be empty.",
+        "msg_too_long": "Message is too long (max {n} characters).",
+        "msg_links": "Links are not allowed in messages.",
+        "msg_profanity": "Your message contains inappropriate language.",
+        "msg_too_fast": "You are sending messages too fast. Please wait a minute.",
+    },
+    "ru": {
+        "site_name": "Студенческий маркетплейс", "home": "Главная", "login": "Войти", "logout": "Выйти",
+        "register": "Регистрация", "my_listings": "Мои объявления", "favourites": "Избранное",
+        "new_listing": "Новое объявление", "search": "Поиск", "category": "Категория",
+        "max_price": "Макс. цена", "all_categories": "Все категории", "title": "Название",
+        "description": "Описание", "price": "Цена (тенге)", "condition": "Состояние",
+        "send": "Отправить", "message": "Сообщение", "write_message": "Напишите сообщение...",
+        "mark_sold": "Отметить как проданное", "email": "Эл. почта", "password": "Пароль",
+        "full_name": "ФИО", "student_id": "Студенческий ID", "language": "Язык",
+        "all_buyers": "Все покупатели", "filter": "Фильтр", "no_messages": "Сообщений пока нет.",
+        "reply_to": "Ответить",
+        "flash_login_first": "Сначала войдите в аккаунт.",
+        "flash_fill_all": "Заполните все поля. Пароль — не менее 6 символов.",
+        "flash_already_registered": "Этот студенческий ID или email уже зарегистрирован.",
+        "flash_welcome": "Добро пожаловать! Аккаунт создан.",
+        "flash_wrong_login": "Неверный email или пароль.",
+        "flash_bad_listing": "Нужно название, а цена — целое число тенге (0 или больше).",
+        "flash_bad_category": "Неверная категория или состояние.",
+        "flash_published": "Объявление опубликовано.",
+        "flash_sold": "Отмечено как проданное. Больше не отображается в поиске.",
+        "flash_login_to_save": "Войдите, чтобы сохранять объявления.",
+        "msg_empty": "Сообщение не может быть пустым.",
+        "msg_too_long": "Сообщение слишком длинное (максимум {n} символов).",
+        "msg_links": "Ссылки в сообщениях запрещены.",
+        "msg_profanity": "Сообщение содержит недопустимые выражения.",
+        "msg_too_fast": "Вы отправляете сообщения слишком часто. Подождите минуту.",
+    },
+    "kk": {
+        "site_name": "Студенттік маркетплейс", "home": "Басты бет", "login": "Кіру", "logout": "Шығу",
+        "register": "Тіркелу", "my_listings": "Менің хабарландыруларым", "favourites": "Таңдаулылар",
+        "new_listing": "Жаңа хабарландыру", "search": "Іздеу", "category": "Санат",
+        "max_price": "Макс. баға", "all_categories": "Барлық санаттар", "title": "Атауы",
+        "description": "Сипаттамасы", "price": "Бағасы (теңге)", "condition": "Жағдайы",
+        "send": "Жіберу", "message": "Хабарлама", "write_message": "Хабарлама жазыңыз...",
+        "mark_sold": "Сатылды деп белгілеу", "email": "Эл. пошта", "password": "Құпиясөз",
+        "full_name": "Аты-жөні", "student_id": "Студенттік ID", "language": "Тіл",
+        "all_buyers": "Барлық сатып алушылар", "filter": "Сүзгі", "no_messages": "Хабарламалар жоқ.",
+        "reply_to": "Жауап беру",
+        "flash_login_first": "Алдымен аккаунтқа кіріңіз.",
+        "flash_fill_all": "Барлық өрістерді толтырыңыз. Құпиясөз кемінде 6 таңба болуы керек.",
+        "flash_already_registered": "Бұл студенттік ID немесе email тіркелген.",
+        "flash_welcome": "Қош келдіңіз! Аккаунт құрылды.",
+        "flash_wrong_login": "Email немесе құпиясөз қате.",
+        "flash_bad_listing": "Атауы міндетті, баға — теңгемен бүтін сан (0 немесе одан көп).",
+        "flash_bad_category": "Санат немесе жағдайы қате.",
+        "flash_published": "Хабарландыру жарияланды.",
+        "flash_sold": "Сатылды деп белгіленді. Іздеуде көрінбейді.",
+        "flash_login_to_save": "Хабарландыруларды сақтау үшін кіріңіз.",
+        "msg_empty": "Хабарлама бос болмауы керек.",
+        "msg_too_long": "Хабарлама тым ұзын (ең көбі {n} таңба).",
+        "msg_links": "Хабарламаларда сілтемелерге тыйым салынған.",
+        "msg_profanity": "Хабарламада орынсыз сөздер бар.",
+        "msg_too_fast": "Хабарламаларды тым жиі жібересіз. Бір минут күтіңіз.",
+    },
+}
+
+# extra labels for the pages (nav, search, forms)
+TRANSLATIONS["en"].update({
+    "sell": "Sell", "stats": "Stats", "admin": "Admin",
+    "hero": "What do you need today?", "keyword_ph": "Keyword, e.g. textbook", "max_price_ph": "Max price, ₸",
+    "any_condition": "Any condition", "cond_new": "New", "cond_used": "Used",
+    "sort_cheap": "Cheapest first", "sort_expensive": "Most expensive first", "sort_newest": "Newest first",
+    "sort_rating": "Best-rated sellers", "any_course": "Any course", "all": "All",
+    "create_account": "Create an account", "kbtu_email": "University email (@kbtu.kz)", "password_rules": "Password (min 8 characters, letters and digits)",
+    "test_account": "Test account", "write_to_seller": "Write to the seller", "new_messages": "You have {n} new message(s)",
+})
+TRANSLATIONS["ru"].update({
+    "sell": "Продать", "stats": "Статистика", "admin": "Админ",
+    "hero": "Что вам нужно сегодня?", "keyword_ph": "Ключевое слово, напр. учебник", "max_price_ph": "Макс. цена, ₸",
+    "any_condition": "Любое состояние", "cond_new": "Новое", "cond_used": "Б/у",
+    "sort_cheap": "Сначала дешёвые", "sort_expensive": "Сначала дорогие", "sort_newest": "Сначала новые",
+    "sort_rating": "Лучшие продавцы", "any_course": "Любой курс", "all": "Все",
+    "create_account": "Создать аккаунт", "kbtu_email": "Университетская почта (@kbtu.kz)", "password_rules": "Пароль (мин. 8 символов, буквы и цифры)",
+    "test_account": "Тестовый аккаунт", "write_to_seller": "Написать продавцу", "new_messages": "Новых сообщений: {n}",
+})
+TRANSLATIONS["kk"].update({
+    "sell": "Сату", "stats": "Статистика", "admin": "Әкімші",
+    "hero": "Бүгін сізге не керек?", "keyword_ph": "Кілт сөз, мыс. оқулық", "max_price_ph": "Макс. баға, ₸",
+    "any_condition": "Кез келген жағдай", "cond_new": "Жаңа", "cond_used": "Қолданылған",
+    "sort_cheap": "Алдымен арзандары", "sort_expensive": "Алдымен қымбаттары", "sort_newest": "Алдымен жаңалары",
+    "sort_rating": "Үздік сатушылар", "any_course": "Кез келген курс", "all": "Барлығы",
+    "create_account": "Аккаунт құру", "kbtu_email": "Университет поштасы (@kbtu.kz)", "password_rules": "Құпиясөз (кемінде 8 таңба, әріптер мен сандар)",
+    "test_account": "Тест аккаунты", "write_to_seller": "Сатушыға жазу", "new_messages": "Жаңа хабарламалар: {n}",
+})
+
+
+def get_lang():
+    code = request.cookies.get("lang")
+    if code in LANGUAGES:
+        return code
+    return request.accept_languages.best_match(list(LANGUAGES)) or DEFAULT_LANG
+
+
+def t(key, **kwargs):
+    text = TRANSLATIONS.get(get_lang(), {}).get(key) or TRANSLATIONS[DEFAULT_LANG].get(key, key)
+    return text.format(**kwargs) if kwargs else text
+
+
+app.jinja_env.globals.update(t=t, current_lang=get_lang, LANGUAGES=LANGUAGES)
+
+
+
+# ---------- message filter (no links, no profanity) ----------
+BANNED_STEMS = [
+    "fuck", "shit", "bitch", "asshole", "cunt",
+    "хуй", "хуе", "пизд", "блят", "бляд", "сука", "ебан", "ебат", "мудак", "залуп",
+    "сиктир", "амыңды", "жалбақ",
+]
+URL_RE = re.compile(r"(https?://|www\.|t\.me/|\b[a-z0-9-]+\.(com|ru|kz|me|io|ly|net|org|xyz)\b)", re.I)
+
+
+def normalize(text):
+    text = text.lower().replace("ё", "е")
+    return re.sub(r"[^\w\s]|_", "", text)
+
+
+
+
+def message_problem(text):
+    """Return the translation key of the problem, or None if the message is fine."""
+    if URL_RE.search(text):
+        return "msg_links"
+    clean = text.lower().replace("ё", "е")
+    clean = re.sub(r"[^\w\s]|_", "", clean)
+    if any(stem in clean for stem in BANNED_STEMS):
+        return "msg_profanity"
+    return None
+
 
 # ---------- cookie / session protection ----------
 app.config.update(
@@ -331,7 +497,7 @@ def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
         if current_user() is None:
-            flash("Please log in first.")
+            flash(t("flash_login_first"))
             return redirect(url_for("login", next=request.path))
         return view(*args, **kwargs)
     return wrapped
@@ -483,12 +649,12 @@ def register():
                 (student_id, name, email, generate_password_hash(password)))
             db.commit()
         except sqlite3.IntegrityError:
-            flash("This student ID or email is already registered.")
+            flash(t("flash_already_registered"))
             return render_template("register.html")
         session.clear()
         session["user_id"] = cur.lastrowid
         csrf_token()
-        flash("Welcome! Your account was created.")
+        flash(t("flash_welcome"))
         return redirect(url_for("index"))
     return render_template("register.html")
 
@@ -607,13 +773,17 @@ def listing(listing_id):
         if not text or receiver == uid:
             return redirect(url_for("listing", listing_id=listing_id))
         if len(text) > MAX_MESSAGE_LEN:
-            flash(f"Message is too long (max {MAX_MESSAGE_LEN} characters).")
+            flash(t("msg_too_long", n=MAX_MESSAGE_LEN))
             return redirect(url_for("listing", listing_id=listing_id))
         sent = db.execute(
             "SELECT COUNT(*) FROM messages WHERE sender_id = ? AND sent_at > datetime('now', ?)",
             (uid, f"-{MESSAGE_WINDOW_SEC} seconds")).fetchone()[0]
         if sent >= MAX_MESSAGES:
-            flash("You are sending messages too fast. Wait a minute and try again.")
+            flash(t("msg_too_fast"))
+            return redirect(url_for("listing", listing_id=listing_id))
+        problem = message_problem(text)
+        if problem:
+            flash(t(problem))
             return redirect(url_for("listing", listing_id=listing_id))
         db.execute("INSERT INTO messages (listing_id, sender_id, receiver_id, text) VALUES (?, ?, ?, ?)",
                    (listing_id, uid, receiver, text))
@@ -817,6 +987,16 @@ def seller_profile(user_id):
                            sold=sold, active=active)
 
 
+# ---------- language switch ----------
+
+@app.route("/lang/<code>")
+def set_language(code):
+    resp = redirect(safe_next(request.args.get("next")))
+    if code in LANGUAGES:
+        resp.set_cookie("lang", code, max_age=60 * 60 * 24 * 365, samesite="Lax", httponly=True)
+    return resp
+
+
 # ---------- favourites ----------
 
 def safe_next(url):
@@ -909,7 +1089,7 @@ def admin_required(view):
     def wrapped(*args, **kwargs):
         me = current_user()
         if me is None:
-            flash("Please log in first.")
+            flash(t("flash_login_first"))
             return redirect(url_for("login", next=request.path))
         if not me["is_admin"]:
             abort(403)

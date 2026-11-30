@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="panel narrow">
-  <h2>Create an account</h2>
+  <h2>{{ t('create_account') }}</h2>
   <form method="post">{{ csrf_field() }}
-    <label>Student ID</label><input name="student_id" placeholder="24B031936" pattern="\d{2}[A-Za-z]\d{6}" required>
-    <label>Full name</label><input name="full_name" required>
-    <label>University email (@kbtu.kz)</label><input name="email" type="email" pattern=".+@kbtu\.kz" placeholder="name@kbtu.kz" required>
-    <label>Password (min 8 characters, letters and digits)</label><input name="password" type="password" minlength="8" required>
-    <p><button>Register</button></p>
+    <label>{{ t('student_id') }}</label><input name="student_id" placeholder="24B031936" pattern="\d{2}[A-Za-z]\d{6}" required>
+    <label>{{ t('full_name') }}</label><input name="full_name" required>
+    <label>{{ t('kbtu_email') }}</label><input name="email" type="email" pattern=".+@kbtu\.kz" placeholder="name@kbtu.kz" required>
+    <label>{{ t('password_rules') }}</label><input name="password" type="password" minlength="8" required>
+    <p><button>{{ t('register') }}</button></p>
   </form>
 </div>
 {% endblock %}

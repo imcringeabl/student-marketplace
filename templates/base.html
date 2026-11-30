@@ -1,6 +1,6 @@
 {% from "_ui.html" import icon with context %}
 <!doctype html>
-<html lang="en">
+<html lang="{{ current_lang() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -143,20 +143,23 @@
 </head>
 <body>
 <header><div class="bar">
-  <a class="brand" href="{{ url_for('index') }}">{{ icon('bag', 20) }} Student Marketplace</a>
+  <a class="brand" href="{{ url_for('index') }}">{{ icon('bag', 20) }} {{ t('site_name') }}</a>
   <nav>
     {% if me %}
-      <a class="sell" href="{{ url_for('new_listing') }}">{{ icon('plus') }} Sell</a>
-      <a href="{{ url_for('favourites') }}">{{ icon('heart') }} Favourites{% if fav_ids %} <span class="badge">{{ fav_ids|length }}</span>{% endif %}</a>
-      <a href="{{ url_for('my_listings') }}">{{ icon('list') }} My listings</a>
-      <a href="{{ url_for('stats') }}">{{ icon('grid') }} Stats</a>
-      {% if me.is_admin %}<a href="{{ url_for('admin') }}">{{ icon('list') }} Admin</a>{% endif %}
+      <a class="sell" href="{{ url_for('new_listing') }}">{{ icon('plus') }} {{ t('sell') }}</a>
+      <a href="{{ url_for('favourites') }}">{{ icon('heart') }} {{ t('favourites') }}{% if fav_ids %} <span class="badge">{{ fav_ids|length }}</span>{% endif %}</a>
+      <a href="{{ url_for('my_listings') }}">{{ icon('list') }} {{ t('my_listings') }}</a>
+      <a href="{{ url_for('stats') }}">{{ icon('grid') }} {{ t('stats') }}</a>
+      {% if me.is_admin %}<a href="{{ url_for('admin') }}">{{ icon('list') }} {{ t('admin') }}</a>{% endif %}
       <span class="who">{{ me.full_name }}</span>
-      <a href="{{ url_for('logout') }}" title="Log out">{{ icon('logout') }} Log out</a>
+      <a href="{{ url_for('logout') }}" title="{{ t('logout') }}">{{ icon('logout') }} {{ t('logout') }}</a>
     {% else %}
-      <a href="{{ url_for('login') }}">Log in</a>
-      <a class="sell" href="{{ url_for('register') }}">Register</a>
+      <a href="{{ url_for('login') }}">{{ t('login') }}</a>
+      <a class="sell" href="{{ url_for('register') }}">{{ t('register') }}</a>
     {% endif %}
+    <span class="langs" aria-label="{{ t('language') }}">
+      {% for code, name in LANGUAGES.items() %}<a href="{{ url_for('set_language', code=code, next=request.full_path) }}" title="{{ name }}"{% if code == current_lang() %} style="background:rgba(255,255,255,.22)"{% endif %}>{{ code|upper }}</a>{% endfor %}
+    </span>
   </nav>
 </div></header>
 <main>
@@ -167,7 +170,7 @@
 <div class="msgdock">
   {% if unread and request.endpoint != 'inbox' %}
   <div class="bubble" id="msgBubble" data-unread="{{ unread }}" role="status">
-    <a href="{{ url_for('inbox') }}">You have {{ unread }} new message{{ 's' if unread != 1 }}</a>
+    <a href="{{ url_for('inbox') }}">{{ t('new_messages', n=unread) }}</a>
     <button type="button" class="x" id="msgBubbleClose" aria-label="Dismiss">&times;</button>
   </div>
   {% endif %}

@@ -12,7 +12,7 @@ Test accounts: aruzhan@kbtu.kz, dias@kbtu.kz, madina@kbtu.kz ... password `passw
 Admin account (demo only): admin@kbtu.kz, password `password123`.
 
 ## Tests
-    python -m pytest -v      # 90 test cases, TC-01 ... TC-90
+    python -m pytest -v      # 94 test cases, TC-01 ... TC-94
 
 ## Files
 - app.py — routes (Flask), one function per user story (US-1 ... US-7)
@@ -56,6 +56,16 @@ When a listing is deleted or its photo is replaced, the old file is deleted too.
 - CSRF protection: every POST form carries a secret per-session token (`csrf_token`), requests without it get HTTP 400.
 - `next` redirect after login is limited to local paths (no open redirect; `//` and `\` are refused).
 
+## Multi-language (EN / RU / KZ)
+- Switch in the top menu: EN · RU · KK (`/lang/<code>`, saved in the `lang` cookie for 1 year, HttpOnly + SameSite).
+- Without a choice the browser language is used (`Accept-Language`), otherwise English.
+- All texts are in `TRANSLATIONS` in `app.py`; templates use `{{ t('key') }}`. Missing key → English text.
+
+## Message filter
+- Messages with links (`http://`, `www.`, `t.me/`, `site.kz` ...) are rejected: protects students from phishing / scam links.
+- Messages with profanity (EN / RU / KZ word stems, punctuation ignored) are rejected.
+- Together with the existing limits: max 1000 characters, max 5 messages per minute.
+
 ## Admin panel
 - `/admin` (link "Admin" in the menu, visible only to admins). Access: `users.is_admin = 1`; guests go to login, other students get 403.
 - Users: search, block / unblock. A blocked student cannot log in, is logged out on the next request, and their listings disappear from search. Admins cannot be blocked.
@@ -86,6 +96,7 @@ average / lowest / highest price per category, top 3 listings saved to favourite
 - TC-83 — secret key: not hardcoded, persisted, weak key from env refused.
 - TC-84 ... TC-89 — admin panel: needs login, students get 403, admin sees panel, blocked user cannot log in and is logged out, admin cannot be blocked, hide / delete listing.
 - TC-90 — `next` with a backslash (`/\evil.com`) is not an open redirect.
+- TC-91 ... TC-94 — language switch EN / RU / KZ, unknown language ignored, browser language used, messages with links or profanity rejected.
 
 ## Continuous integration
 GitHub Actions (`.github/workflows/tests.yml`) runs all tests on every push and pull request and fails if coverage is below 95%:

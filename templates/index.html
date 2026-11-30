@@ -2,32 +2,32 @@
 {% from "_ui.html" import icon, card, section, slug with context %}
 {% block content %}
 <div class="hero">
-  <h1>What do you need today?</h1>
+  <h1>{{ t('hero') }}</h1>
   <form class="search" method="get">
-    <input class="q" name="q" placeholder="Keyword, e.g. textbook" value="{{ q }}">
-    <input name="max_price" placeholder="Max price, ₸" value="{{ max_price }}" inputmode="numeric">
+    <input class="q" name="q" placeholder="{{ t('keyword_ph') }}" value="{{ q }}">
+    <input name="max_price" placeholder="{{ t('max_price_ph') }}" value="{{ max_price }}" inputmode="numeric">
     <select name="condition">
-      <option value="">Any condition</option>
-      <option value="new" {{ 'selected' if condition == 'new' }}>New</option>
-      <option value="used" {{ 'selected' if condition == 'used' }}>Used</option>
+      <option value="">{{ t('any_condition') }}</option>
+      <option value="new" {{ 'selected' if condition == 'new' }}>{{ t('cond_new') }}</option>
+      <option value="used" {{ 'selected' if condition == 'used' }}>{{ t('cond_used') }}</option>
     </select>
     <select name="sort">
-      <option value="price_asc" {{ 'selected' if sort == 'price_asc' }}>Cheapest first</option>
-      <option value="price_desc" {{ 'selected' if sort == 'price_desc' }}>Most expensive first</option>
-      <option value="newest" {{ 'selected' if sort == 'newest' }}>Newest first</option>
-      <option value="rating" {{ 'selected' if sort == 'rating' }}>Best-rated sellers</option>
+      <option value="price_asc" {{ 'selected' if sort == 'price_asc' }}>{{ t('sort_cheap') }}</option>
+      <option value="price_desc" {{ 'selected' if sort == 'price_desc' }}>{{ t('sort_expensive') }}</option>
+      <option value="newest" {{ 'selected' if sort == 'newest' }}>{{ t('sort_newest') }}</option>
+      <option value="rating" {{ 'selected' if sort == 'rating' }}>{{ t('sort_rating') }}</option>
     </select>
     <select name="course" aria-label="Course">
-      <option value="">Any course</option>
+      <option value="">{{ t('any_course') }}</option>
       {% for c in courses %}<option value="{{ c }}" {{ 'selected' if course == c }}>{{ c }}</option>{% endfor %}
     </select>
     {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
-    <button style="background:var(--sell)">{{ icon('search') }} Search</button>
+    <button style="background:var(--sell)">{{ icon('search') }} {{ t('search') }}</button>
   </form>
 </div>
 
 <div class="chips">
-  <a class="chip c-all {{ 'on' if not category }}" href="{{ url_for('index') }}">{{ icon('grid') }} All</a>
+  <a class="chip c-all {{ 'on' if not category }}" href="{{ url_for('index') }}">{{ icon('grid') }} {{ t('all') }}</a>
   {% for c in categories %}
     <a class="chip c-{{ slug(c.name) }} {{ 'on' if category == c.category_id|string }}" href="{{ url_for('index', category=c.category_id) }}">{{ icon(slug(c.name)) }} {{ c.name }} <small>{{ c.n }}</small></a>
   {% endfor %}

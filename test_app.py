@@ -1,5 +1,5 @@
 """Automated tests for the main user process.  Run:  python -m pytest -v
-Each test = one test case (TC) from the Status Check Pack. 90 test cases: TC-01 ... TC-90."""
+Each test = one test case (TC) from the Status Check Pack. 94 test cases: TC-01 ... TC-94."""
 import os
 import sqlite3
 import tempfile
@@ -933,3 +933,39 @@ def test_tc90_next_with_backslash_is_not_an_open_redirect(client):
     with marketplace.app.test_request_context():
         assert marketplace.safe_next("/\\evil.example.com") == "/"
         assert marketplace.safe_next("/my") == "/my"
+
+
+# ---------- multi-language (en / ru / kk) and message filter ----------
+
+def test_tc91_language_switch_ru_and_kk(client):
+    r = client.get("/lang/ru?next=/")
+    assert r.status_code == 302 and "lang=ru" in r.headers["Set-Cookie"]
+    page = client.get("/").data.decode()
+    assert "Что вам нужно сегодня?" in page and 'lang="ru"' in page
+    client.get("/lang/kk")
+    assert "Бүгін сізге не керек?" in client.get("/").data.decode()
+
+
+def test_tc92_unknown_language_is_ignored(client):
+    r = client.get("/lang/xx?next=//evil.example.com")
+    assert "Set-Cookie" not in r.headers or "lang=" not in r.headers["Set-Cookie"]
+    assert "evil.example.com" not in r.headers["Location"]          # next is still checked
+    assert b"What do you need today?" in client.get("/").data         # default English
+
+
+def test_tc93_browser_language_is_used(client):
+    page = client.get("/", headers={"Accept-Language": "ru-RU,ru;q=0.9"}).data.decode()
+    assert "Что вам нужно сегодня?" in page
+
+
+def test_tc94_message_with_link_or_profanity_is_rejected(client):
+    login(client, email="dias@kbtu.kz")
+    lid = count_rows("SELECT listing_id FROM listings WHERE seller_id <> 2 AND status = 'active' LIMIT 1")
+    before = count_rows("SELECT COUNT(*) FROM messages")
+    r = client.post(f"/listing/{lid}", data={"text": "pay here https://evil.example.com"}, follow_redirects=True)
+    assert b"Links are not allowed" in r.data
+    r = client.post(f"/listing/{lid}", data={"text": "ты с*ука"}, follow_redirects=True)
+    assert b"inappropriate language" in r.data
+    assert count_rows("SELECT COUNT(*) FROM messages") == before
+    client.post(f"/listing/{lid}", data={"text": "Is it still available?"})
+    assert count_rows("SELECT COUNT(*) FROM messages") == before + 1

@@ -27,7 +27,7 @@
         {% endif %}
         {% if me and me.user_id == item.seller_id and item.status == 'active' %}
         <form method="post" action="{{ url_for('mark_sold', listing_id=item.listing_id) }}">{{ csrf_field() }}
-          <button class="ok btn">{{ icon('check') }} Mark as sold</button>
+          <button class="ok btn">{{ icon('check') }} {{ t('mark_sold') }}</button>
         </form>
         {% endif %}
       </div>
@@ -68,12 +68,12 @@
     {% endfor %}
 
     {% if me.user_id != item.seller_id %}
-      <form method="post">{{ csrf_field() }}<label>Write to the seller</label>
-        <textarea name="text" rows="2" maxlength="1000" required></textarea><p><button>Send</button></p></form>
+      <form method="post">{{ csrf_field() }}<label>{{ t('write_to_seller') }}</label>
+        <textarea name="text" rows="2" maxlength="1000" required></textarea><p><button>{{ t('send') }}</button></p></form>
     {% elif buyers %}
-      <form method="post">{{ csrf_field() }}<label>Reply to</label>
+      <form method="post">{{ csrf_field() }}<label>{{ t('reply_to') }}</label>
         <select name="receiver_id">{% for b in buyers %}<option value="{{ b.user_id }}" {{ 'selected' if b.user_id == buyer_id }}>{{ b.full_name }}</option>{% endfor %}</select>
-        <label>Message</label><textarea name="text" rows="2" maxlength="1000" required></textarea><p><button>Send</button></p></form>
+        <label>{{ t('message') }}</label><textarea name="text" rows="2" maxlength="1000" required></textarea><p><button>{{ t('send') }}</button></p></form>
     {% endif %}
   {% endif %}
 </div>
