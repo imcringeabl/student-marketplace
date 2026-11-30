@@ -61,3 +61,7 @@ UPDATE listings SET course = 'MATH201', pickup_place = 'Library'   WHERE listing
 INSERT INTO reviews (listing_id, seller_id, reviewer_id, rating, comment) VALUES
  (4, 2, 1, 5, 'Charger was exactly as described, met on time.'),
  (9, 5, 3, 4, 'Kettle works fine, a bit late to the meeting.');
+
+-- Admin account for the demo (password is set to 'password123' by init_db, like all seed users)
+INSERT INTO users (student_id, full_name, email, password_hash, is_admin) VALUES
+ ('24B000000', 'Marketplace Admin', 'admin@kbtu.kz', 'hash_admin', 1);

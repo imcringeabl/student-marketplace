@@ -3,7 +3,10 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
+import time
 import uuid
+from collections import defaultdict, deque
 from datetime import timedelta
 from functools import wraps
 
@@ -15,7 +18,37 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "marketplace.db")
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "dev-only-change-me")
+
+
+# ---------- secret key ----------
+# The secret key signs the session cookie: whoever knows it can forge a login as any user.
+# So it is never written in the code. Order: 1) SECRET_KEY env variable, 2) a random key
+# generated once and kept in instance/secret_key (this file is in .gitignore, never committed).
+SECRET_KEY_FILE = os.path.join(BASE_DIR, "instance", "secret_key")
+MIN_SECRET_LEN = 32
+
+
+def load_secret_key():
+    key = os.environ.get("SECRET_KEY", "").strip()
+    if key:
+        if len(key) < MIN_SECRET_LEN:
+            raise RuntimeError(f"SECRET_KEY is too short: use at least {MIN_SECRET_LEN} characters "
+                               "(python -c \"import secrets; print(secrets.token_hex(32))\").")
+        return key
+    if os.path.exists(SECRET_KEY_FILE):
+        with open(SECRET_KEY_FILE, encoding="utf-8") as f:
+            key = f.read().strip()
+        if len(key) >= MIN_SECRET_LEN:
+            return key
+    key = secrets.token_hex(32)                       # 256 random bits
+    os.makedirs(os.path.dirname(SECRET_KEY_FILE), exist_ok=True)
+    fd = os.open(SECRET_KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # only the owner can read it
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(key)
+    return key
+
+
+app.secret_key = load_secret_key()
 
 # ---------- photo upload settings ----------
 UPLOAD_DIR = os.path.join(BASE_DIR, "static", "uploads")   # photos are saved here, the DB keeps only the path
@@ -62,11 +95,73 @@ def security_headers(resp):
     resp.headers.setdefault("Content-Security-Policy",
                             "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
                             "script-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
-    if request.path.startswith(("/login", "/register", "/inbox", "/my", "/favourites")):
+    if request.path.startswith(("/login", "/register", "/inbox", "/my", "/favourites", "/admin")):
         resp.headers["Cache-Control"] = "no-store"
     if app.config["SESSION_COOKIE_SECURE"]:
         resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     return resp
+
+
+# ---------- rate limiter (per IP address) ----------
+# Sliding window: remember the times of the last requests of every IP and refuse with HTTP 429
+# when there are too many in the window. Protects against brute force from one IP over many emails,
+# mass registration of fake accounts, listing spam and simple DoS / scraping.
+# (method, path or None = any path) -> (max requests, window in seconds). The first matching rule wins.
+RATE_LIMITS = [
+    ("POST", "/login",       10, 60),       # 10 login attempts per minute
+    ("POST", "/register",     5, 600),      # 5 new accounts per 10 minutes
+    ("POST", "/listing/new", 10, 600),      # 10 new listings per 10 minutes
+    ("POST", None,           30, 60),       # any other form: 30 per minute
+    (None,   None,          120, 60),       # any page: 120 per minute
+]
+app.config["RATELIMIT_ENABLED"] = True      # tests switch it off; TC-80 ... TC-82 check it
+_hits = defaultdict(deque)                  # (ip, rule index) -> times of recent requests
+_hits_lock = threading.Lock()
+
+
+def rate_limit_rule(method, path):
+    for i, (m, p, limit, window) in enumerate(RATE_LIMITS):
+        if (m is None or m == method) and (p is None or p == path):
+            return i, limit, window
+    return None
+
+
+def rate_limit_hit(ip, method, path, now=None):
+    """Register one request. Returns 0 if allowed, otherwise the seconds to wait."""
+    rule = rate_limit_rule(method, path)
+    if rule is None:
+        return 0
+    i, limit, window = rule
+    now = time.monotonic() if now is None else now
+    with _hits_lock:
+        q = _hits[(ip, i)]
+        while q and q[0] <= now - window:   # forget requests older than the window
+            q.popleft()
+        if len(q) >= limit:
+            return int(q[0] + window - now) + 1
+        q.append(now)
+        if len(_hits) > 10000:              # memory guard: drop IPs with no recent requests
+            for k in [k for k, v in _hits.items() if not v]:
+                del _hits[k]
+    return 0
+
+
+def reset_rate_limits():
+    with _hits_lock:
+        _hits.clear()
+
+
+@app.before_request
+def check_rate_limit():
+    if not app.config["RATELIMIT_ENABLED"] or request.path.startswith("/static/"):
+        return None
+    # remote_addr is the real client when the app runs directly. Behind a proxy (nginx)
+    # use werkzeug's ProxyFix, never trust X-Forwarded-For from the client yourself.
+    wait = rate_limit_hit(request.remote_addr or "unknown", request.method, request.path)
+    if wait:
+        return (f"Too many requests. Try again in {wait} seconds.", 429,
+                {"Retry-After": str(wait), "Content-Type": "text/plain; charset=utf-8"})
+    return None
 
 
 # ---------- CSRF protection ----------
@@ -129,6 +224,10 @@ def migrate_db():
     try:
         listing_cols = {r[1] for r in db.execute("PRAGMA table_info(listings)")}
         message_cols = {r[1] for r in db.execute("PRAGMA table_info(messages)")}
+        user_cols = {r[1] for r in db.execute("PRAGMA table_info(users)")}
+        for col in ("is_admin", "is_blocked"):
+            if user_cols and col not in user_cols:
+                db.execute(f"ALTER TABLE users ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0 CHECK ({col} IN (0, 1))")
         if listing_cols and "image_path" not in listing_cols:
             db.execute("ALTER TABLE listings ADD COLUMN image_path TEXT")
         if message_cols and "is_read" not in message_cols:
@@ -211,7 +310,11 @@ def photo_too_big(_e):
 def current_user():
     if "user_id" not in session:
         return None
-    return get_db().execute("SELECT * FROM users WHERE user_id = ?", (session["user_id"],)).fetchone()
+    user = get_db().execute("SELECT * FROM users WHERE user_id = ?", (session["user_id"],)).fetchone()
+    if user is None or user["is_blocked"]:
+        session.clear()               # blocked (or deleted) user is logged out on the next request
+        return None
+    return user
 
 
 @app.context_processor
@@ -231,7 +334,7 @@ def inject_user():
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
-        if "user_id" not in session:
+        if current_user() is None:
             flash("Please log in first.")
             return redirect(url_for("login", next=request.path))
         return view(*args, **kwargs)
@@ -294,7 +397,7 @@ def index():
              FROM listings l
              JOIN categories c ON c.category_id = l.category_id
              JOIN users u ON u.user_id = l.seller_id
-             WHERE l.status = 'active'"""
+             WHERE l.status = 'active' AND u.is_blocked = 0"""
     params = []
     if q:
         sql += " AND (l.title LIKE ? OR l.description LIKE ?)"
@@ -404,6 +507,9 @@ def login():
             return render_template("login.html"), 429
         user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
         if user and check_password_hash(user["password_hash"], request.form["password"]):
+            if user["is_blocked"]:
+                flash("This account is blocked. Contact the administrator.")
+                return render_template("login.html"), 403
             db.execute("DELETE FROM login_attempts WHERE email = ?", (email,))
             db.commit()
             session.clear()
@@ -719,7 +825,8 @@ def seller_profile(user_id):
 
 def safe_next(url):
     """Only allow redirects to local paths."""
-    return url if url and url.startswith("/") and not url.startswith("//") else url_for("index")
+    # a backslash is refused too: browsers read "/\evil.com" as "//evil.com" (another site)
+    return url if url and url.startswith("/") and not url.startswith("//") and "\\" not in url else url_for("index")
 
 
 @app.route("/listing/<int:listing_id>/favourite", methods=["POST"])
@@ -795,6 +902,97 @@ def get_stats(db):
 def stats():
     return render_template("stats.html", s=get_stats(get_db()))
 
+
+
+# ---------- admin panel ----------
+# Only users with users.is_admin = 1. Guests are sent to login, other students get 403.
+# Admin can block / unblock students and hide / show / delete listings. Every action is written to admin_log.
+
+def admin_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        me = current_user()
+        if me is None:
+            flash("Please log in first.")
+            return redirect(url_for("login", next=request.path))
+        if not me["is_admin"]:
+            abort(403)
+        return view(*args, **kwargs)
+    return wrapped
+
+
+def log_admin(db, action, target):
+    db.execute("INSERT INTO admin_log (admin_id, action, target) VALUES (?, ?, ?)",
+               (session["user_id"], action, target))
+
+
+@app.route("/admin")
+@admin_required
+def admin():
+    db = get_db()
+    q = request.args.get("q", "").strip()
+    like = f"%{q}%"
+    users = db.execute(
+        """SELECT u.*, (SELECT COUNT(*) FROM listings l WHERE l.seller_id = u.user_id) AS n_listings
+           FROM users u WHERE u.full_name LIKE ? OR u.email LIKE ? OR u.student_id LIKE ?
+           ORDER BY u.is_admin DESC, u.user_id""", (like, like, like)).fetchall()
+    listings = db.execute(
+        """SELECT l.listing_id, l.title, l.price, l.status, u.full_name AS seller, u.is_blocked
+           FROM listings l JOIN users u ON u.user_id = l.seller_id
+           WHERE l.title LIKE ? OR u.full_name LIKE ?
+           ORDER BY l.listing_id DESC""", (like, like)).fetchall()
+    log = db.execute(
+        """SELECT a.*, u.full_name AS admin FROM admin_log a JOIN users u ON u.user_id = a.admin_id
+           ORDER BY a.log_id DESC LIMIT 20""").fetchall()
+    return render_template("admin.html", users=users, listings=listings, log=log, q=q,
+                           totals=get_stats(db)["totals"])
+
+
+@app.route("/admin/user/<int:user_id>/block", methods=["POST"])
+@admin_required
+def admin_toggle_block(user_id):
+    db = get_db()
+    user = db.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
+    if user is None:
+        abort(404)
+    if user["is_admin"]:
+        flash("Administrators cannot be blocked.")
+        return redirect(url_for("admin"))
+    new = 0 if user["is_blocked"] else 1
+    db.execute("UPDATE users SET is_blocked = ? WHERE user_id = ?", (new, user_id))
+    log_admin(db, "block_user" if new else "unblock_user", f"user:{user_id}")
+    db.commit()
+    flash(f"{user['full_name']} is {'blocked' if new else 'unblocked'}.")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/listing/<int:listing_id>/hide", methods=["POST"])
+@admin_required
+def admin_toggle_hide(listing_id):
+    db = get_db()
+    item = get_listing(listing_id)
+    new = "active" if item["status"] == "hidden" else "hidden"
+    if item["status"] == "sold":
+        flash("Sold listings cannot be hidden or shown.")
+        return redirect(url_for("admin"))
+    db.execute("UPDATE listings SET status = ? WHERE listing_id = ?", (new, listing_id))
+    log_admin(db, "show_listing" if new == "active" else "hide_listing", f"listing:{listing_id}")
+    db.commit()
+    flash(f"Listing {'shown' if new == 'active' else 'hidden'}.")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/listing/<int:listing_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_listing(listing_id):
+    db = get_db()
+    item = get_listing(listing_id)
+    db.execute("DELETE FROM listings WHERE listing_id = ?", (listing_id,))   # messages/favourites/reviews cascade
+    log_admin(db, "delete_listing", f"listing:{listing_id}")
+    db.commit()
+    delete_photo(item["image_path"])
+    flash("Listing deleted.")
+    return redirect(url_for("admin"))
 
 
 if __name__ == "__main__":

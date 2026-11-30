@@ -150,6 +150,7 @@
       <a href="{{ url_for('favourites') }}">{{ icon('heart') }} Favourites{% if fav_ids %} <span class="badge">{{ fav_ids|length }}</span>{% endif %}</a>
       <a href="{{ url_for('my_listings') }}">{{ icon('list') }} My listings</a>
       <a href="{{ url_for('stats') }}">{{ icon('grid') }} Stats</a>
+      {% if me.is_admin %}<a href="{{ url_for('admin') }}">{{ icon('list') }} Admin</a>{% endif %}
       <span class="who">{{ me.full_name }}</span>
       <a href="{{ url_for('logout') }}" title="Log out">{{ icon('logout') }} Log out</a>
     {% else %}

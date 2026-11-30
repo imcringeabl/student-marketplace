@@ -9,9 +9,10 @@ Open http://127.0.0.1:5000 . The database `marketplace.db` is created on first s
 `schema.sql` + `seed.sql`. Delete the file to reset the data.
 
 Test accounts: aruzhan@kbtu.kz, dias@kbtu.kz, madina@kbtu.kz ... password `password123`.
+Admin account (demo only): admin@kbtu.kz, password `password123`.
 
 ## Tests
-    python -m pytest -v      # 79 test cases, TC-01 ... TC-79
+    python -m pytest -v      # 90 test cases, TC-01 ... TC-90
 
 ## Files
 - app.py — routes (Flask), one function per user story (US-1 ... US-7)
@@ -53,7 +54,14 @@ When a listing is deleted or its photo is replaced, the old file is deleted too.
 - Login brute-force protection: 5 wrong passwords for an email → locked for 15 minutes (table `login_attempts`, HTTP 429).
 - Messages: max 5 per minute per user, max 1000 characters; a seller can reply only to users who wrote about the listing.
 - CSRF protection: every POST form carries a secret per-session token (`csrf_token`), requests without it get HTTP 400.
-- `next` redirect after login is limited to local paths (no open redirect).
+- `next` redirect after login is limited to local paths (no open redirect; `//` and `\` are refused).
+
+## Admin panel
+- `/admin` (link "Admin" in the menu, visible only to admins). Access: `users.is_admin = 1`; guests go to login, other students get 403.
+- Users: search, block / unblock. A blocked student cannot log in, is logged out on the next request, and their listings disappear from search. Admins cannot be blocked.
+- Listings: hide / show (moderation) or delete (photo file is deleted too).
+- Audit log: every admin action is saved in table `admin_log` (who, what, target, time); the last 20 are shown on the page.
+- All admin actions are POST forms with CSRF token. An old `marketplace.db` gets `is_admin` / `is_blocked` columns automatically, but the admin account is in `seed.sql`, so delete the old DB once to create it.
 
 ## Analytics (Stats page)
 `/stats` (link "Stats" in the menu) shows live numbers from the database: listings by status, active listings with
@@ -73,17 +81,28 @@ average / lowest / highest price per category, top 3 listings saved to favourite
 - TC-73 — end-to-end: register -> post listing with photo -> search -> message -> reply -> mark as sold -> Stats.
 - TC-74 — sort / filter ignore bad values (SQL injection attempt does nothing).
 - TC-75 ... TC-77 — review text too long, campus fields validation (create + edit), registration page.
+- TC-78 ... TC-79 — session cookie flags (HttpOnly, SameSite) and security headers.
+- TC-80 ... TC-82 — rate limiter: login per IP, registration, sliding window per IP.
+- TC-83 — secret key: not hardcoded, persisted, weak key from env refused.
+- TC-84 ... TC-89 — admin panel: needs login, students get 403, admin sees panel, blocked user cannot log in and is logged out, admin cannot be blocked, hide / delete listing.
+- TC-90 — `next` with a backslash (`/\evil.com`) is not an open redirect.
 
 ## Continuous integration
 GitHub Actions (`.github/workflows/tests.yml`) runs all tests on every push and pull request and fails if coverage is below 95%:
     python -m pytest -v --cov=app --cov-report=term-missing --cov-fail-under=95
-- TC-78 ... TC-79 — session cookie flags (HttpOnly, SameSite) and security headers.
 
 ## Cookie protection
 - Session cookie `sm_session`: `HttpOnly` (JS cannot read it), `SameSite=Lax` (not sent on cross-site POST), `Secure` when `COOKIE_SECURE=1` (set it when running over HTTPS).
 - Session lasts 2 hours of inactivity (`PERMANENT_SESSION_LIFETIME`); logout clears it.
 - Headers: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Content-Security-Policy`, `Referrer-Policy`, `Cache-Control: no-store` on private pages, HSTS when Secure is on.
-- Set a real `SECRET_KEY` env variable in production; debug mode only with `FLASK_DEBUG=1`.
+- Rate limiter per IP (sliding window, `RATE_LIMITS` in `app.py`), answers HTTP 429 + `Retry-After`:
+  login 10/min, register 5 per 10 min, new listing 10 per 10 min, any other POST 30/min, any page 120/min.
+  Complements the per-email login lock: one IP can no longer try passwords on many emails.
+- Secret key (signs the session cookie): never in the code. Taken from the `SECRET_KEY` env variable
+  (min 32 chars, otherwise the app refuses to start); if it is not set, a random 256-bit key is generated once
+  and kept in `instance/secret_key` (file mode 600, in `.gitignore`).
+  Generate one: `python -c "import secrets; print(secrets.token_hex(32))"`.
+- Debug mode only with `FLASK_DEBUG=1`.
 
 ## Backup of the database (backup.py)
 

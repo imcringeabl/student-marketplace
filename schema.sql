@@ -3,6 +3,7 @@
 
 PRAGMA foreign_keys = ON;
 
+DROP TABLE IF EXISTS admin_log;
 DROP TABLE IF EXISTS reviews;
 DROP TABLE IF EXISTS login_attempts;
 DROP TABLE IF EXISTS favourites;
@@ -18,6 +19,8 @@ CREATE TABLE users (
     email         TEXT    NOT NULL UNIQUE CHECK (email LIKE '%@%'),
     password_hash TEXT    NOT NULL,                 -- never store plain passwords
     phone         TEXT,
+    is_admin      INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)),     -- 1 = can open /admin
+    is_blocked    INTEGER NOT NULL DEFAULT 0 CHECK (is_blocked IN (0, 1)),   -- 1 = cannot log in, listings hidden
     created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -80,6 +83,15 @@ CREATE TABLE login_attempts (
     email        TEXT    NOT NULL,
     ip           TEXT,
     attempted_at TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Admin actions (audit log): who did what to which user / listing
+CREATE TABLE admin_log (
+    log_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    admin_id   INTEGER NOT NULL REFERENCES users(user_id),
+    action     TEXT    NOT NULL,                 -- block_user, unblock_user, hide_listing, show_listing, delete_listing
+    target     TEXT    NOT NULL,                 -- e.g. user:5, listing:12
+    created_at TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
 -- Indexes for the most common searches

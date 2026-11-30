@@ -1,5 +1,5 @@
 """Automated tests for the main user process.  Run:  python -m pytest -v
-Each test = one test case (TC) from the Status Check Pack. 79 test cases: TC-01 ... TC-79."""
+Each test = one test case (TC) from the Status Check Pack. 90 test cases: TC-01 ... TC-90."""
 import os
 import sqlite3
 import tempfile
@@ -18,6 +18,8 @@ def client():
     marketplace.init_db()
     marketplace.app.config["TESTING"] = True
     marketplace.app.config["CSRF_ENABLED"] = False   # the CSRF test turns it on itself
+    marketplace.app.config["RATELIMIT_ENABLED"] = False   # the rate-limit tests turn it on themselves
+    marketplace.reset_rate_limits()
     with marketplace.app.test_client() as c:
         yield c
     os.remove(path)
@@ -764,7 +766,7 @@ def test_tc73_end_to_end_full_process(client):
     assert count_rows("SELECT status FROM listings WHERE listing_id = ?", (lid,)) == "sold"
     s = stats_now()
     assert s["by_status"]["sold"] == before_sold + 1
-    assert s["totals"]["messages"] == 6 + 2 and s["totals"]["users"] == 10 + 2
+    assert s["totals"]["messages"] == 6 + 2 and s["totals"]["users"] == 11 + 2
     assert client.get("/stats").status_code == 200
 
 
@@ -772,7 +774,7 @@ def test_tc74_sort_and_filter_ignore_bad_values(client):
     # Search: an unknown sort value or condition is ignored (never put into the SQL) and the page still works
     r = client.get("/?sort=price%3B%20DROP%20TABLE%20users&condition=broken")
     assert r.status_code == 200
-    assert count_rows("SELECT COUNT(*) FROM users") == 10
+    assert count_rows("SELECT COUNT(*) FROM users") == 11      # 10 students + 1 admin from seed.sql
     html = client.get("/?sort=newest&condition=new").data.decode("utf-8")
     assert "Python tutoring" in html and "Calculus textbook" not in html
 
@@ -819,3 +821,117 @@ def test_tc79_security_headers(client):
     assert h["X-Content-Type-Options"] == "nosniff"
     assert h["X-Frame-Options"] == "DENY"
     assert "frame-ancestors 'none'" in h["Content-Security-Policy"]
+
+
+# ---------- rate limiter ----------
+
+def test_tc80_rate_limit_login_per_ip(client):
+    """11th login POST from one IP within a minute -> 429, even with different emails."""
+    marketplace.app.config["RATELIMIT_ENABLED"] = True
+    try:
+        for i in range(10):
+            r = client.post("/login", data={"email": f"user{i}@kbtu.kz", "password": "x"})
+            assert r.status_code != 429
+        r = client.post("/login", data={"email": "aruzhan@kbtu.kz", "password": "password123"})
+        assert r.status_code == 429
+        assert int(r.headers["Retry-After"]) > 0
+    finally:
+        marketplace.app.config["RATELIMIT_ENABLED"] = False
+
+
+def test_tc81_rate_limit_register(client):
+    marketplace.app.config["RATELIMIT_ENABLED"] = True
+    try:
+        for i in range(5):
+            register(client, sid=f"24B99910{i}", email=f"spam{i}@kbtu.kz")
+            client.get("/logout")
+        r = client.post("/register", data={"student_id": "24B999199", "full_name": "Bot",
+                                           "email": "spam9@kbtu.kz", "password": "secret123"})
+        assert r.status_code == 429
+    finally:
+        marketplace.app.config["RATELIMIT_ENABLED"] = False
+
+
+def test_tc82_rate_limit_window_and_ips():
+    """Unit test of the sliding window: other IPs are not affected, old requests expire."""
+    marketplace.reset_rate_limits()
+    for _ in range(10):
+        assert marketplace.rate_limit_hit("1.1.1.1", "POST", "/login", now=100.0) == 0
+    assert marketplace.rate_limit_hit("1.1.1.1", "POST", "/login", now=101.0) > 0   # blocked
+    assert marketplace.rate_limit_hit("2.2.2.2", "POST", "/login", now=101.0) == 0  # other IP is fine
+    assert marketplace.rate_limit_hit("1.1.1.1", "POST", "/login", now=161.0) == 0  # window passed
+    marketplace.reset_rate_limits()
+
+
+# ---------- secret key ----------
+
+def test_tc83_secret_key_not_hardcoded(monkeypatch, tmp_path):
+    monkeypatch.setattr(marketplace, "SECRET_KEY_FILE", str(tmp_path / "secret_key"))
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    k1 = marketplace.load_secret_key()                 # no env -> random key saved to file
+    assert len(k1) >= 32 and k1 != "dev-only-change-me"
+    assert marketplace.load_secret_key() == k1          # same key after restart (sessions survive)
+    monkeypatch.setenv("SECRET_KEY", "short")
+    with pytest.raises(RuntimeError):                   # weak key from env is refused
+        marketplace.load_secret_key()
+    monkeypatch.setenv("SECRET_KEY", "a" * 64)
+    assert marketplace.load_secret_key() == "a" * 64    # env variable wins
+
+
+# ---------- admin panel ----------
+
+def test_tc84_admin_page_needs_login(client):
+    r = client.get("/admin")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
+
+
+def test_tc85_student_cannot_open_admin(client):
+    login(client)                                   # aruzhan is a normal student
+    assert client.get("/admin").status_code == 403
+    assert client.post("/admin/user/2/block").status_code == 403
+    assert client.post("/admin/listing/1/delete").status_code == 403
+
+
+def test_tc86_admin_sees_panel(client):
+    login(client, email="admin@kbtu.kz")
+    r = client.get("/admin")
+    assert r.status_code == 200 and b"Admin panel" in r.data and b"aruzhan@kbtu.kz" in r.data
+
+
+def test_tc87_blocked_user_cannot_log_in_and_is_logged_out(client):
+    other = marketplace.app.test_client()
+    login(other)                                     # aruzhan logged in in another browser
+    login(client, email="admin@kbtu.kz")
+    client.post("/admin/user/1/block")
+    assert other.get("/my").status_code == 302       # existing session is ended
+    r = login(marketplace.app.test_client())
+    assert b"account is blocked" in r.data
+    db = sqlite3.connect(marketplace.DB_PATH)
+    assert db.execute("SELECT COUNT(*) FROM admin_log WHERE action='block_user' AND target='user:1'").fetchone()[0] == 1
+    db.close()
+
+
+def test_tc88_admin_cannot_be_blocked(client):
+    login(client, email="admin@kbtu.kz")
+    admin_id = sqlite3.connect(marketplace.DB_PATH).execute(
+        "SELECT user_id FROM users WHERE email='admin@kbtu.kz'").fetchone()[0]
+    r = client.post(f"/admin/user/{admin_id}/block", follow_redirects=True)
+    assert b"cannot be blocked" in r.data
+
+
+def test_tc89_admin_hides_and_deletes_listing(client):
+    db = sqlite3.connect(marketplace.DB_PATH)
+    lid, title = db.execute("SELECT listing_id, title FROM listings WHERE status='active' LIMIT 1").fetchone()
+    db.close()
+    login(client, email="admin@kbtu.kz")
+    client.post(f"/admin/listing/{lid}/hide")
+    assert title.encode() not in client.get("/").data          # hidden from search
+    client.post(f"/admin/listing/{lid}/delete")
+    assert client.get(f"/listing/{lid}").status_code == 404
+
+
+def test_tc90_next_with_backslash_is_not_an_open_redirect(client):
+    # Security: browsers treat "/\evil.com" like "//evil.com", so it must not be used as `next`
+    with marketplace.app.test_request_context():
+        assert marketplace.safe_next("/\\evil.example.com") == "/"
+        assert marketplace.safe_next("/my") == "/my"
