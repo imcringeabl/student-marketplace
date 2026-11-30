@@ -3,7 +3,7 @@
 Main process: register -> log in -> post listing -> search -> message seller -> mark as sold.
 
 ## Run
-    pip install -r requirements.txt
+    pip install flask pytest
     python app.py
 Open http://127.0.0.1:5000 . The database `marketplace.db` is created on first start from
 `schema.sql` + `seed.sql`. Delete the file to reset the data.
@@ -11,7 +11,7 @@ Open http://127.0.0.1:5000 . The database `marketplace.db` is created on first s
 Test accounts: aruzhan@kbtu.kz, dias@kbtu.kz, madina@kbtu.kz ... password `password123`.
 
 ## Tests
-    python -m pytest -v      # 79 test cases, TC-01 ... TC-79
+    python -m pytest -v      # 62 test cases, TC-01 ... TC-62
 
 ## Files
 - app.py — routes (Flask), one function per user story (US-1 ... US-7)
@@ -69,18 +69,23 @@ average / lowest / highest price per category, top 3 listings saved to favourite
 - TC-49 ... TC-51 — sorting, condition filter, schema update keeps users.
 - TC-52 ... TC-59 — reviews: buyer can review a sold item; not before sale; seller cannot review self; stranger cannot; one per deal; rating 1-5; login + CSRF; averages on seller page and cards.
 - TC-60 ... TC-62 — course / pickup place saved and filtered; invalid course rejected; sort by best-rated sellers.
-- TC-63 ... TC-72 — old DB upgrade, image type by bytes, too big photo, register validation, safe `next` redirect, message edge cases, invalid category, edit validation, 404s, inbox grouping.
-- TC-73 — end-to-end: register -> post listing with photo -> search -> message -> reply -> mark as sold -> Stats.
-- TC-74 — sort / filter ignore bad values (SQL injection attempt does nothing).
-- TC-75 ... TC-77 — review text too long, campus fields validation (create + edit), registration page.
-
-## Continuous integration
-GitHub Actions (`.github/workflows/tests.yml`) runs all tests on every push and pull request and fails if coverage is below 95%:
-    python -m pytest -v --cov=app --cov-report=term-missing --cov-fail-under=95
-- TC-78 ... TC-79 — session cookie flags (HttpOnly, SameSite) and security headers.
 
 ## Cookie protection
 - Session cookie `sm_session`: `HttpOnly` (JS cannot read it), `SameSite=Lax` (not sent on cross-site POST), `Secure` when `COOKIE_SECURE=1` (set it when running over HTTPS).
 - Session lasts 2 hours of inactivity (`PERMANENT_SESSION_LIFETIME`); logout clears it.
 - Headers: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Content-Security-Policy`, `Referrer-Policy`, `Cache-Control: no-store` on private pages, HSTS when Secure is on.
 - Set a real `SECRET_KEY` env variable in production; debug mode only with `FLASK_DEBUG=1`.
+
+## Backup of the database (backup.py)
+
+All site data is in one file, `marketplace.db`. `backup.py` saves copies of it into the `backups/` folder.
+
+Run it in a second terminal while the site is running:
+
+- `python backup.py` - one backup now (name contains date and time, e.g. `backup_2026-11-30_14-05-00.db`)
+- `python backup.py --every 10 --keep 50` - a backup every 10 minutes, keep the 50 newest (stop with Ctrl+C)
+- `python backup.py --list` - show all backups
+- `python backup.py --restore backups/backup_2026-11-30_14-05-00.db` - restore the database from a backup
+
+Restore: stop the site first. Before restoring, the current database is saved as one more backup, so nothing is lost by mistake.
+

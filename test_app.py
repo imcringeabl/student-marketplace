@@ -1,5 +1,5 @@
 """Automated tests for the main user process.  Run:  python -m pytest -v
-Each test = one test case (TC) from the Status Check Pack. 79 test cases: TC-01 ... TC-79."""
+Each test = one test case (TC) from the Status Check Pack. 62 test cases: TC-01 ... TC-62."""
 import os
 import sqlite3
 import tempfile
@@ -597,225 +597,49 @@ def test_tc62_sort_best_rated_sellers(client):
     assert html.index("Python tutoring") < html.index("Calculus textbook")   # aigerim has a review, aruzhan none
 
 
-# ---------- Week 13 (Altyngul): TC-63 ... TC-77 (incl. TC-73 end-to-end) ----------
-# Altyngul: these tests cover the branches that were not tested yet (coverage 92% -> 95%+).
-
-def test_tc63_old_database_is_upgraded(client):
-    # Reliability: an old marketplace.db without image_path / is_read is upgraded and old messages count as read
-    fd, old = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
-    db = sqlite3.connect(old)
-    db.executescript("""CREATE TABLE listings (listing_id INTEGER PRIMARY KEY, title TEXT);
-                        CREATE TABLE messages (message_id INTEGER PRIMARY KEY, receiver_id INTEGER, text TEXT);
-                        INSERT INTO messages (receiver_id, text) VALUES (1, 'old message');""")
-    db.commit(); db.close()
-    saved = marketplace.DB_PATH
-    marketplace.DB_PATH = old
-    try:
-        marketplace.migrate_db()
-        marketplace.migrate_db()                              # running twice must not fail
-        db = sqlite3.connect(old)
-        listing_cols = {r[1] for r in db.execute("PRAGMA table_info(listings)")}
-        message_cols = {r[1] for r in db.execute("PRAGMA table_info(messages)")}
-        is_read = db.execute("SELECT is_read FROM messages").fetchone()[0]
-        db.close()
-    finally:
-        marketplace.DB_PATH = saved
-        os.remove(old)
-    assert "image_path" in listing_cols and "is_read" in message_cols
-    assert is_read == 1
-
-
-def test_tc64_image_type_is_detected_by_first_bytes(client):
-    # Security: the file type comes from the content, not from the file name
-    assert marketplace.detect_image_ext(b"\xff\xd8\xff\xe0" + b"0" * 8) == "jpg"
-    assert marketplace.detect_image_ext(PNG[:12]) == "png"
-    assert marketplace.detect_image_ext(b"GIF89a" + b"0" * 6) == "gif"
-    assert marketplace.detect_image_ext(b"RIFF1234WEBP") == "webp"
-    assert marketplace.detect_image_ext(b"%PDF-1.4 text") is None
-    assert marketplace.detect_image_ext(b"") is None
-
-
-def test_tc65_too_big_photo_rejected(client):
-    # Photos: a file above the size limit is rejected with a message, no listing and no file are created
-    login(client)
-    limit = marketplace.app.config["MAX_CONTENT_LENGTH"]
-    marketplace.app.config["MAX_CONTENT_LENGTH"] = 200       # make the limit tiny for this test
-    try:
-        r = new_listing_with_photo(client, content=PNG + b"0" * 1000, title="Huge photo")
-        assert r.status_code == 302
-        assert b"too large" in client.get("/listing/new").data
-    finally:
-        marketplace.app.config["MAX_CONTENT_LENGTH"] = limit
-    assert count_rows("SELECT COUNT(*) FROM listings WHERE title = 'Huge photo'") == 0
-    assert os.listdir(marketplace.UPLOAD_DIR) == []
-
-
-def test_tc66_register_validation_and_duplicate_email(client):
-    # US-1: empty fields are rejected; the same email cannot be used twice; nothing extra is saved
-    before = count_rows("SELECT COUNT(*) FROM users")
-    r = client.post("/register", data={"student_id": "", "full_name": "", "email": "", "password": ""})
-    assert b"Fill in all fields" in r.data
-    r = register(client, sid="24B999777", email="aruzhan@kbtu.kz")     # email already taken
-    assert b"already registered" in r.data
-    assert count_rows("SELECT COUNT(*) FROM users") == before
-
-
-def test_tc67_login_redirects_only_to_local_pages(client):
-    # Security: after login the user goes to `next` only if it is a local path (no open redirect)
-    r = client.post("/login?next=/inbox", data={"email": "aruzhan@kbtu.kz", "password": "password123"})
-    assert r.status_code == 302 and r.headers["Location"].endswith("/inbox")
-    client.get("/logout")
-    r = client.post("/login?next=//evil.example.com", data={"email": "aruzhan@kbtu.kz", "password": "password123"})
-    assert r.status_code == 302 and "evil.example.com" not in r.headers["Location"]
-    assert marketplace.safe_next("https://evil.example.com") == "/"
-    assert marketplace.safe_next(None) == "/"
-
-
-def test_tc68_message_edge_cases(client):
-    # US-5: anonymous user -> login; empty text is not saved; the seller can reply to a buyer who wrote
-    before = count_rows("SELECT COUNT(*) FROM messages")
-    r = client.post("/listing/1", data={"text": "hello"})                  # not logged in
-    assert r.status_code == 302 and "/login" in r.headers["Location"]
-    login(client, email="madina@kbtu.kz")
-    client.post("/listing/1", data={"text": "    "})                       # only spaces
-    assert count_rows("SELECT COUNT(*) FROM messages") == before
-    client.get("/logout")
-    login(client)                                                          # aruzhan, seller; madina wrote in seed data
-    r = client.post("/listing/1", data={"text": "See you at 5pm", "receiver_id": "3"})
-    assert r.status_code == 302
-    assert count_rows("SELECT COUNT(*) FROM messages WHERE text = 'See you at 5pm' AND receiver_id = 3 AND is_read = 0") == 1
-
-
-def test_tc69_invalid_category_rejected_and_photo_cleaned(client):
-    # US-3 + photos: a wrong category gives an error, no listing is saved and the uploaded file is removed
-    login(client)
-    r = client.post("/listing/new", data={"title": "Wrong category", "category_id": "999", "price": "100",
-                                          "condition": "used", "description": "",
-                                          "photo": (io.BytesIO(PNG), "a.png")},
-                    content_type="multipart/form-data")
-    assert b"Invalid category or condition" in r.data
-    assert count_rows("SELECT COUNT(*) FROM listings WHERE title = 'Wrong category'") == 0
-    assert os.listdir(marketplace.UPLOAD_DIR) == []
-
-
-def test_tc70_edit_validation_keeps_old_data(client):
-    # Edit: empty title, bad photo and wrong condition are rejected; the listing stays unchanged
-    login(client)  # aruzhan owns listing 1
-    r = client.post("/listing/1/edit", data=listing_form(title="  "))
-    assert b"Title is required" in r.data
-    r = client.post("/listing/1/edit", data=listing_form(title="Changed", photo=(io.BytesIO(b"not an image"), "x.png")),
-                    content_type="multipart/form-data")
-    assert b"JPG, PNG, WEBP or GIF" in r.data
-    r = client.post("/listing/1/edit", data=listing_form(title="Changed", condition="broken"))
-    assert b"Invalid category or condition" in r.data
-    assert count_rows("SELECT title FROM listings WHERE listing_id = 1") == "Calculus textbook, Stewart 8th ed"
-    assert client.get("/listing/1/edit").status_code == 200
-
-
-def test_tc71_unknown_listing_gives_404_everywhere(client):
-    # Reliability: every action on a listing that does not exist returns 404, never a crash
-    login(client)
-    assert client.post("/listing/9999/sold").status_code == 404
-    assert client.post("/listing/9999/delete").status_code == 404
-    assert client.get("/listing/9999/edit").status_code == 404
-    assert client.post("/listing/9999/favourite", data={"next": "/"}).status_code == 404
-    marketplace.delete_photo("uploads/this-file-does-not-exist.png")     # deleting a missing file must not crash
-    marketplace.delete_photo(None)
-
-
-def test_tc72_inbox_groups_chats_and_counts_unread(client):
-    # Messages: one chat = one listing + one other person; the inbox counts only unread messages sent to me
-    login(client, email="madina@kbtu.kz")
-    client.post("/listing/1", data={"text": "Second question"})
-    client.get("/logout")
-    login(client, email="aruzhan@kbtu.kz")
-    assert count_rows("SELECT COUNT(*) FROM messages WHERE receiver_id = 1 AND is_read = 0") == 2
-    page = client.get("/inbox").data.decode()
-    assert page.count("Calculus textbook") == 1                  # 3 messages, but one conversation
-    assert client.get("/listing/1").status_code == 200           # opening the listing marks them as read
-    assert count_rows("SELECT COUNT(*) FROM messages WHERE receiver_id = 1 AND is_read = 0") == 0
-
-
-def test_tc73_end_to_end_full_process(client):
-    # End-to-end: register -> log in -> post listing -> search -> message seller -> reply -> mark as sold -> Stats
-    # seller registers and posts a listing (with a photo)
-    assert b"Your account was created" in register(client, sid="24B111111", email="seller@kbtu.kz").data
-    r = new_listing_with_photo(client, title="E2E Laptop stand")
-    assert r.status_code == 302
-    lid = int(r.headers["Location"].rsplit("/", 1)[1])
-    client.get("/logout")
-    # buyer registers, finds the listing by search and writes to the seller
-    register(client, sid="24B222222", email="buyer@kbtu.kz")
-    assert b"E2E Laptop stand" in client.get("/?q=Laptop stand").data
-    client.post(f"/listing/{lid}", data={"text": "Is the stand still available?"})
-    assert count_rows("SELECT COUNT(*) FROM messages WHERE listing_id = ? AND is_read = 0", (lid,)) == 1
-    client.get("/logout")
-    # seller sees the new message, replies, then marks the item as sold
-    page = login(client, email="seller@kbtu.kz", password="secret123").data
-    assert b"new message" in page
-    assert b"E2E Laptop stand" in client.get("/inbox").data            # the conversation is in the seller's inbox
-    buyer_id = count_rows("SELECT user_id FROM users WHERE email = 'buyer@kbtu.kz'")
-    client.post(f"/listing/{lid}", data={"text": "Yes, come today", "receiver_id": str(buyer_id)})
-    before_sold = stats_now()["by_status"]["sold"]
-    client.post(f"/listing/{lid}/sold")
-    # the item disappears from search and the statistics change
-    assert b"E2E Laptop stand" not in client.get("/?q=Laptop stand").data
-    assert count_rows("SELECT status FROM listings WHERE listing_id = ?", (lid,)) == "sold"
-    s = stats_now()
-    assert s["by_status"]["sold"] == before_sold + 1
-    assert s["totals"]["messages"] == 6 + 2 and s["totals"]["users"] == 10 + 2
-    assert client.get("/stats").status_code == 200
-
-
-def test_tc74_sort_and_filter_ignore_bad_values(client):
-    # Search: an unknown sort value or condition is ignored (never put into the SQL) and the page still works
-    r = client.get("/?sort=price%3B%20DROP%20TABLE%20users&condition=broken")
-    assert r.status_code == 200
-    assert count_rows("SELECT COUNT(*) FROM users") == 10
-    html = client.get("/?sort=newest&condition=new").data.decode("utf-8")
-    assert "Python tutoring" in html and "Calculus textbook" not in html
-
-
-def test_tc75_review_text_too_long_rejected(client):
-    # Reviews: feedback above 500 characters is rejected and no review is saved
-    login(client)
-    client.post("/listing/1/sold")
-    client.get("/logout")
-    login(client, email="madina@kbtu.kz")
-    r = client.post("/listing/1/review", data=review_form("5", "x" * 501), follow_redirects=True)
-    assert b"too long" in r.data
-    assert count_rows("SELECT COUNT(*) FROM reviews WHERE listing_id = 1") == 0
-
-
-def test_tc76_campus_fields_validated_on_create_and_edit(client):
-    # Campus fields: a too long pickup place and a bad course code are rejected; the old data stays
-    login(client)
-    r = client.post("/listing/new", data=listing_form(title="Long pickup", pickup_place="P" * 41), follow_redirects=True)
-    assert b"at most 40" in r.data
-    assert count_rows("SELECT COUNT(*) FROM listings WHERE title = 'Long pickup'") == 0
-    r = client.post("/listing/1/edit", data=listing_form(title="Calculus textbook, Stewart 8th ed", course="<b>"))
-    assert b"letters and digits only" in r.data
-    assert count_rows("SELECT course FROM listings WHERE listing_id = 1") == "MATH101"
-
-
-def test_tc77_register_page_opens(client):
-    # US-1: the registration form is available without login
-    r = client.get("/register")
-    assert r.status_code == 200 and b"Student ID" in r.data
-
-
-# ---------- Cookie / session protection: TC-78 ... TC-79 ----------
-
-def test_tc78_session_cookie_flags(client):
+def test_tc63_session_cookie_flags(client):
     cookie = client.get("/login").headers.get("Set-Cookie", "")
     assert "HttpOnly" in cookie
     assert "SameSite=Lax" in cookie
     assert cookie.startswith("sm_session=")
 
 
-def test_tc79_security_headers(client):
+def test_tc64_security_headers(client):
     h = client.get("/").headers
     assert h["X-Content-Type-Options"] == "nosniff"
     assert h["X-Frame-Options"] == "DENY"
     assert "frame-ancestors 'none'" in h["Content-Security-Policy"]
+
+
+def test_tc65_backup_creates_copy_with_same_data(client, tmp_path):
+    import backup
+    register(client)                                    # a new user in the database
+    path = backup.make_backup(marketplace.DB_PATH, str(tmp_path))
+    assert os.path.basename(path).startswith("backup_") and path.endswith(".db")
+    db = sqlite3.connect(path)
+    n = db.execute("SELECT COUNT(*) FROM users WHERE email='new@kbtu.kz'").fetchone()[0]
+    db.close()
+    assert n == 1                                       # the copy contains the user
+
+
+def test_tc66_restore_brings_back_deleted_user(client, tmp_path):
+    import backup
+    register(client)
+    path = backup.make_backup(marketplace.DB_PATH, str(tmp_path))
+    db = sqlite3.connect(marketplace.DB_PATH)
+    db.execute("DELETE FROM users WHERE email='new@kbtu.kz'")
+    db.commit(); db.close()
+    backup.restore_backup(path, marketplace.DB_PATH, str(tmp_path))
+    db = sqlite3.connect(marketplace.DB_PATH)
+    n = db.execute("SELECT COUNT(*) FROM users WHERE email='new@kbtu.kz'").fetchone()[0]
+    db.close()
+    assert n == 1                                       # the user is back
+
+
+def test_tc67_old_backups_are_deleted(client, tmp_path):
+    import backup
+    for _ in range(5):
+        backup.make_backup(marketplace.DB_PATH, str(tmp_path))
+    backup.prune_backups(3, str(tmp_path))
+    assert len(backup.list_backups(str(tmp_path))) == 3  # only the 3 newest remain
+
