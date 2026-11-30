@@ -383,10 +383,11 @@ def test_tc40_upload_photo(client):
     assert r.status_code == 302
     path = count_rows("SELECT 1 FROM listings WHERE title = 'Book with photo' AND image_path LIKE 'uploads/%.png'")
     assert path == 1
-    stored = count_rows("SELECT image_path FROM listings WHERE title = 'Book with photo'")
+    db = sqlite3.connect(marketplace.DB_PATH)
+    stored = db.execute("SELECT image_path FROM listings WHERE title = 'Book with photo'").fetchone()[0]
+    db.close()
     assert os.path.exists(os.path.join(marketplace.UPLOAD_DIR, os.path.basename(stored)))
     assert stored.encode() in client.get(r.headers["Location"]).data     # <img src=".../uploads/xxx.png">
-
 
 def test_tc41_fake_image_rejected(client):
     # a text file renamed to .png is not an image: nothing is saved, no listing is created
