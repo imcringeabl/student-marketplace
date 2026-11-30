@@ -1,9 +1,11 @@
 # Student Marketplace
 
+[![Tests](https://github.com/imcringeabl/student-marketplace/actions/workflows/tests.yml/badge.svg)](https://github.com/imcringeabl/student-marketplace/actions/workflows/tests.yml)
+
 | | |
 |---|---|
-| **Lecture time** | _Monday 16:00-19:00_ |
-| **Group** | _11-Student Marketplace_ |
+| **Lecture time** | Monday 16:00–19:00 |
+| **Group** | 11 — Student Marketplace |
 | **Team** | Team 11 |
 | **Project** | Student Marketplace — a buy and sell platform for KBTU students |
 
@@ -15,7 +17,7 @@
 | 24B031936 | [lya33at](https://github.com/lya33at) | Data & Database: database backup and restore (`backup.py` + tests), ER diagram, README |
 | 24B031765 | [Zhanaiym444](https://github.com/Zhanaiym444) | System Analysis & Requirements: problem, users and requirements, competitor analysis and SWOT (`docs/`) |
 | 24B031702 | [bekbossynminsiz](https://github.com/bekbossynminsiz) | Application & Development: multi-language EN / RU / KZ, message filter (links, profanity) |
-| 24B031676 | [altyn26](https://github.com/altyn26) | Testing, Analytics & Integration: automated tests (TC-01 … TC-83), GitHub Actions CI with coverage, validation, photos, reviews, stats page |
+| 24B031676 | [altyn26](https://github.com/altyn26) | Testing, Analytics & Integration: automated tests (TC-01 … TC-83), security tests TC-96 … TC-100, GitHub Actions CI with coverage + README badge, validation, photos, reviews, stats page |
 
 ## What the system does
 A web marketplace where only verified KBTU students (`@kbtu.kz` email + Student ID) buy and sell used textbooks, notes,
@@ -40,7 +42,7 @@ Demo accounts (demo data only, not real passwords):
 
 Tests:
 
-    python -m pytest -v      # 98 tests: TC-01 ... TC-95 + 3 backup tests
+    python -m pytest -v      # 103 tests: TC-01 ... TC-100 + 3 backup tests
 
 ## Demo components
 
@@ -146,6 +148,7 @@ average / lowest / highest price per category, top 3 listings saved to favourite
 - TC-90 — `next` with a backslash (`/\evil.com`) is not an open redirect.
 - TC-91 ... TC-94 — language switch EN / RU / KZ, unknown language ignored, browser language used, messages with links or profanity rejected.
 - TC-95 — `.env` file is loaded, a real environment variable wins.
+- TC-96 ... TC-100 — security: XSS in a title / description / message is shown as text; SQL injection in search and login does nothing; login gives the same answer for a wrong password and an unknown email (no user enumeration); password hashes never appear on any page, even `/admin`; an uploaded file named `../../evil.png` is saved under a random name inside `uploads/` only (no path traversal).
 
 ## Continuous integration
 GitHub Actions (`.github/workflows/tests.yml`) runs all tests on every push and pull request and fails if coverage is below 95%:
