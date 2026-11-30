@@ -84,3 +84,14 @@ GitHub Actions (`.github/workflows/tests.yml`) runs all tests on every push and 
 - Session lasts 2 hours of inactivity (`PERMANENT_SESSION_LIFETIME`); logout clears it.
 - Headers: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Content-Security-Policy`, `Referrer-Policy`, `Cache-Control: no-store` on private pages, HSTS when Secure is on.
 - Set a real `SECRET_KEY` env variable in production; debug mode only with `FLASK_DEBUG=1`.
+
+## Backup of the database (backup.py)
+
+All site data is in one file, `marketplace.db`. `backup.py` saves copies of it into the `backups/` folder.
+
+- `python backup.py` - one backup now
+- `python backup.py --every 10 --keep 50` - a backup every 10 minutes, keep the 50 newest
+- `python backup.py --list` - show all backups
+- `python backup.py --restore backups/<file>` - restore the database from a backup
+
+Before restoring, the current database is saved as one more backup.
