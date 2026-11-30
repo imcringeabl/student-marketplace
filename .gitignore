@@ -1,6 +1,15 @@
+# Python / test cache
 __pycache__/
+*.pyc
 .pytest_cache/
 .coverage
-static/uploads/
+
+# Local data: database, backups, uploaded photos
 marketplace.db
 backups/
+src/static/uploads/*
+!src/static/uploads/.gitkeep
+
+# Secrets: never commit them
+.env
+instance/

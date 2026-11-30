@@ -14,8 +14,27 @@ from flask import Flask, abort, flash, g, redirect, render_template, request, se
 from markupsafe import Markup
 from werkzeug.security import check_password_hash, generate_password_hash
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))        # src/
+ROOT_DIR = os.path.dirname(BASE_DIR)                          # project root
 DB_PATH = os.path.join(BASE_DIR, "marketplace.db")
+SEED_PATH = os.path.join(ROOT_DIR, "seed", "seed.sql")       # demo data lives in seed/
+
+
+def load_env_file(path):
+    """Read KEY=value lines from a .env file into os.environ (real environment variables win).
+    The real .env is in .gitignore; .env.example shows which keys exist."""
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+load_env_file(os.path.join(ROOT_DIR, ".env"))
 
 app = Flask(__name__)
 
@@ -373,7 +392,7 @@ def init_db():
     db.execute("PRAGMA foreign_keys = ON")
     with open(os.path.join(BASE_DIR, "schema.sql"), encoding="utf-8") as f:
         db.executescript(f.read())
-    with open(os.path.join(BASE_DIR, "seed.sql"), encoding="utf-8") as f:
+    with open(SEED_PATH, encoding="utf-8") as f:
         db.executescript(f.read())
     db.execute("UPDATE users SET password_hash = ?", (generate_password_hash("password123"),))
     db.commit()

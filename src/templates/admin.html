@@ -72,4 +72,15 @@
     {% else %}<tr><td colspan="4" class="muted">No actions yet.</td></tr>{% endfor %}
   </table>
 </div>
+<style>
+  .stat-row { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:12px; }
+  .stat { padding:14px 16px; }
+  .stat .num { font-size:28px; font-weight:800; }
+  .scroll { overflow-x:auto; }
+  table.stats { width:100%; border-collapse:collapse; margin-top:8px; }
+  table.stats th, table.stats td { padding:9px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle; }
+  table.stats th { color:var(--muted); font-size:13px; font-weight:600; }
+  table.stats form { margin:0; }
+  table.stats .btn { padding:6px 12px; font-size:13px; }
+</style>
 {% endblock %}

@@ -1,0 +1,18 @@
+digraph A {
+  graph [rankdir=LR, fontname="Helvetica", pad=0.3, nodesep=0.4, ranksep=0.7];
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, fillcolor="#f2f2f2"];
+  edge [fontname="Helvetica", fontsize=9, color="#555555"];
+  browser [label="Browser\nHTML pages (Jinja templates)\nCSS + small JavaScript", fillcolor="#dbe5f1"];
+  subgraph cluster_b { label="Backend: Flask (app.py)"; labelloc=b; fontname="Helvetica-Bold"; style=rounded; color="#1f3864";
+    sec [label="Security layer\nrate limiter · CSRF · cookie flags\nsecurity headers · login lock"];
+    routes [label="Routes\nsearch · listings · messages\nfavourites · reviews · stats · admin"];
+    i18n [label="i18n (EN / RU / KZ)\nmessage filter"];
+  }
+  db [label="SQLite\nmarketplace.db\n(schema.sql + seed.sql)", shape=cylinder, fillcolor="#e2efda"];
+  files [label="static/uploads\n(photos)", shape=folder];
+  bak [label="backup.py\n(copies of the DB)", shape=note];
+  ci [label="GitHub Actions\npytest + coverage ≥ 95%", shape=note];
+  browser -> sec [label="HTTP request"]; sec -> routes; routes -> i18n [dir=both];
+  routes -> db [label="SQL with ? params"]; routes -> files; routes -> browser [label="HTML page", constraint=false, style=dashed];
+  bak -> db; ci -> sec [style=dashed, label="tests"];
+}

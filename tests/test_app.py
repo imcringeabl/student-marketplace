@@ -1,5 +1,5 @@
 """Automated tests for the main user process.  Run:  python -m pytest -v
-Each test = one test case (TC) from the Status Check Pack. 94 test cases: TC-01 ... TC-94."""
+Each test = one test case (TC) from the Status Check Pack. 95 test cases: TC-01 ... TC-95."""
 import os
 import sqlite3
 import tempfile
@@ -970,3 +970,15 @@ def test_tc94_message_with_link_or_profanity_is_rejected(client):
     assert count_rows("SELECT COUNT(*) FROM messages") == before
     client.post(f"/listing/{lid}", data={"text": "Is it still available?"})
     assert count_rows("SELECT COUNT(*) FROM messages") == before + 1
+
+
+def test_tc95_env_file_is_loaded_but_real_env_wins(tmp_path, monkeypatch):
+    # .env.example -> .env: values are read, comments are skipped, a real environment variable is not overwritten
+    env = tmp_path / ".env"
+    env.write_text("# comment\nSM_TEST_A='from file'\nSM_TEST_B=from file\nbroken line\n", encoding="utf-8")
+    monkeypatch.delenv("SM_TEST_A", raising=False)
+    monkeypatch.setenv("SM_TEST_B", "real")
+    marketplace.load_env_file(str(env))
+    assert os.environ["SM_TEST_A"] == "from file"
+    assert os.environ["SM_TEST_B"] == "real"
+    marketplace.load_env_file(str(tmp_path / "missing.env"))      # no file -> nothing happens

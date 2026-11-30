@@ -1,0 +1,20 @@
+digraph UC {
+  graph [rankdir=LR, fontname="Helvetica", pad=0.3, nodesep=0.25, ranksep=1.0];
+  node [fontname="Helvetica", fontsize=11];
+  edge [color="#555555", arrowhead=none];
+  guest [label="Guest", shape=box, style="rounded,filled", fillcolor="#dbe5f1"];
+  student [label="Student\n(buyer / seller)", shape=box, style="rounded,filled", fillcolor="#dbe5f1"];
+  admin [label="Administrator", shape=box, style="rounded,filled", fillcolor="#dbe5f1"];
+  subgraph cluster_sys { label="Student Marketplace"; fontname="Helvetica-Bold"; style=rounded; color="#1f3864";
+    node [shape=ellipse, style=filled, fillcolor="#f2f2f2"];
+    uc1 [label="Search and filter listings"]; uc2 [label="Switch language EN / RU / KZ"];
+    uc3 [label="Register with @kbtu.kz"]; uc4 [label="Log in / log out"];
+    uc5 [label="Post / edit / delete listing\n(with photo)"]; uc6 [label="Message seller / reply"];
+    uc7 [label="Mark item as sold"]; uc8 [label="Save to favourites"];
+    uc9 [label="Rate seller after a deal"]; uc10 [label="View stats"];
+    uc11 [label="Block / unblock user"]; uc12 [label="Hide / delete listing"]; uc13 [label="View admin log"];
+  }
+  guest -> {uc1 uc2 uc3 uc4};
+  student -> {uc1 uc2 uc4 uc5 uc6 uc7 uc8 uc9 uc10};
+  admin -> {uc4 uc11 uc12 uc13};
+}
