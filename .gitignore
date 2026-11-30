@@ -3,3 +3,4 @@ __pycache__/
 .coverage
 static/uploads/
 marketplace.db
+backups/
