@@ -32,7 +32,18 @@ Nothing is committed only because "AI said so".
 | ER diagram | Drawing of all 8 tables from `schema.sql` | Compared every table, key and link with `schema.sql`. |
 
 ## 24B031765 — System Analysis & Requirements
-_To be filled by the member._
+24B031765 — System Analysis & Requirements (ChatGPT)
+
+Task	What AI gave	What I checked or changed
+Seller ratings (1–5 stars)	Help with the rating logic, validation rules and displaying seller ratings	Checked that ratings are limited to 1–5 stars and that only eligible buyers can leave a review. Verified that the seller cannot rate their own listing.
+Written feedback	Suggestions for adding written comments to seller reviews and displaying feedback on the marketplace	Checked that feedback is connected to the correct listing and seller. Reviewed the validation rules and how reviews are displayed on the listing and seller pages.
+Review uniqueness and validation	Suggestions for database constraints and preventing duplicate reviews	Added and checked the uniqueness rule so that one user cannot submit multiple reviews for the same listing. Checked the UNIQUE(listing_id, reviewer_id) constraint and rating validation.
+Email verification	Help with generating verification tokens, sending confirmation emails and checking account verification during login	Reviewed the registration and login flow. Checked that unverified accounts cannot log in, verification tokens are hashed and have an expiration time. Also worked on the resend-verification feature. SMTP delivery requires testing with configured email credentials.
+Requirements and feature integration	Help organizing feature requirements and explaining how the features should work together	Compared the implementation with the project requirements and existing Flask routes, templates and database schema. Reviewed the changes to make sure they fit the Student Marketplace functionality.
+
+What I never gave to AI
+
+Real passwords, private student information, API keys or personal account credentials. I reviewed the suggested code and checked that I could explain the main validation rules and feature logic.
 
 ## 24B031702 — Application & Development 
 | Task | What AI gave | What I checked or changed |
