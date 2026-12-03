@@ -22,7 +22,13 @@ Nothing is committed only because "AI said so".
 | Project structure and documents | Moving code to `src/`, demo data to `seed/`, `.env.example`, drafts of `docs/` and the use-case / architecture diagrams | Checked every path still works (`python src/app.py`, all tests), and checked the diagrams against the real tables and routes. |
 
 ## 24B031936 — Data & Database
-_To be filled by the member: tool, task, what AI gave, what you checked or changed._
+| Task | What AI gave | What I checked or changed |
+|---|---|---|
+| Database tables and `favourites` | First version of the tables, demo data and the SQL for favourites | Opened the database in DB Browser for SQLite, fixed the key names in the query (`user_id`, `listing_id`, not `id`), tested by hand that UNIQUE and FOREIGN KEY reject wrong rows. |
+| Safe database update and sorting / filter | Code for `update_schema()` and the two drop-down lists on the main page | Ran the site and checked that it works; ran all tests (51 passed at that time). |
+| Test error on Windows | Explanation of `PermissionError` (database file still open) | Added `db.close()` in test_tc03 myself and ran pytest again: no error. |
+| Backup script (`backup.py`) and tests | `backup.py` and `test_backup.py` | Read the code, chose a copy every 10 minutes and the 50 newest copies, ran the tests TC65–TC67, made the pull request. Noticed that my first pull request would delete 224 lines of my teammates and replaced it with one that only adds files. |
+| ER diagram | Drawing of all 8 tables from `schema.sql` | Compared every table, key and link with `schema.sql`. |
 
 ## 24B031765 — System Analysis & Requirements
 _To be filled by the member._
