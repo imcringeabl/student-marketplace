@@ -9,6 +9,7 @@ Nothing is committed only because "AI said so".
 | Claude (Anthropic) | 24B031831 (Architecture & Security) |
 | Claude (Anthropic) | 24B031676 (Testing, Analytics & Integration) |
 | Claude (Anthropic) | 24B031702 (Application & Development) |
+| Claude (Anthropic) | 24B031936 (Data & Database) |
 | _add your tool here_ | other team members — see the sections below |
 
 ## 24B031831 — Architecture & Security (Claude)
