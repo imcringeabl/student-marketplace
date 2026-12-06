@@ -208,6 +208,120 @@ TRANSLATIONS["kk"].update({
     "test_account": "Тест аккаунты", "write_to_seller": "Сатушыға жазу", "new_messages": "Жаңа хабарламалар: {n}",
 })
 
+# security messages and admin panel
+SECURITY_ADMIN_TEXTS = {
+    "err_fill_all": ("Fill in all fields.", "Заполните все поля.", "Барлық өрістерді толтырыңыз."),
+    "err_student_id": ("Student ID must look like 24B031936.", "Студенческий ID должен быть в формате 24B031936.",
+                       "Студенттік ID 24B031936 түрінде болуы керек."),
+    "err_kbtu_email": ("Only university emails (@{domain}) can register.",
+                       "Зарегистрироваться можно только с университетской почтой (@{domain}).",
+                       "Тек университет поштасымен (@{domain}) тіркелуге болады."),
+    "err_pw_short": ("Password must be at least {n} characters.", "Пароль должен быть не короче {n} символов.",
+                     "Құпиясөз кемінде {n} таңба болуы керек."),
+    "err_pw_weak": ("Password must contain at least one letter and one digit.",
+                    "Пароль должен содержать хотя бы одну букву и одну цифру.",
+                    "Құпиясөзде кемінде бір әріп және бір сан болуы керек."),
+    "login_locked": ("Too many failed attempts. Try again in {n} minutes.",
+                     "Слишком много неудачных попыток. Попробуйте через {n} мин.",
+                     "Сәтсіз әрекеттер тым көп. {n} минуттан кейін қайталаңыз."),
+    "account_blocked": ("This account is blocked. Contact the administrator.",
+                        "Этот аккаунт заблокирован. Обратитесь к администратору.",
+                        "Бұл аккаунт бұғатталған. Әкімшіге хабарласыңыз."),
+    "wrong_login_left": ("Wrong email or password. Attempts left: {n}.",
+                         "Неверный email или пароль. Осталось попыток: {n}.",
+                         "Email немесе құпиясөз қате. Қалған әрекеттер: {n}."),
+    "wrong_login_locked": ("Wrong email or password. Login locked for {n} minutes.",
+                           "Неверный email или пароль. Вход заблокирован на {n} мин.",
+                           "Email немесе құпиясөз қате. Кіру {n} минутқа бұғатталды."),
+    "too_many_requests": ("Too many requests. Try again in {n} seconds.",
+                          "Слишком много запросов. Попробуйте через {n} сек.",
+                          "Сұраныстар тым көп. {n} секундтан кейін қайталаңыз."),
+    "hidden_by_admin": ("This listing is hidden by the administrator. Other students cannot see it.",
+                        "Объявление скрыто администратором. Другие студенты его не видят.",
+                        "Хабарландыруды әкімші жасырды. Басқа студенттер оны көрмейді."),
+    "seller_is_blocked": ("The seller is blocked. Other students cannot see this listing.",
+                          "Продавец заблокирован. Другие студенты не видят это объявление.",
+                          "Сатушы бұғатталған. Басқа студенттер бұл хабарландыруды көрмейді."),
+    "cannot_sell_hidden": ("A hidden listing cannot be marked as sold.",
+                           "Скрытое объявление нельзя отметить как проданное.",
+                           "Жасырын хабарландыруды сатылды деп белгілеуге болмайды."),
+    "adm_title": ("Admin panel", "Панель администратора", "Әкімші панелі"),
+    "adm_students": ("Students", "Студенты", "Студенттер"),
+    "adm_blocked": ("Blocked", "Заблокированы", "Бұғатталғандар"),
+    "adm_listings": ("Listings", "Объявления", "Хабарландырулар"),
+    "adm_messages": ("Messages", "Сообщения", "Хабарламалар"),
+    "adm_search_ph": ("Search by name, email, student ID or listing title",
+                      "Поиск по имени, email, студенческому ID или названию",
+                      "Аты, email, студенттік ID немесе атауы бойынша іздеу"),
+    "adm_users": ("Users", "Пользователи", "Пайдаланушылар"),
+    "col_name": ("Name", "Имя", "Аты"),
+    "col_status": ("Status", "Статус", "Мәртебесі"),
+    "col_role": ("Role", "Роль", "Рөлі"),
+    "col_seller": ("Seller", "Продавец", "Сатушы"),
+    "col_price": ("Price, ₸", "Цена, ₸", "Бағасы, ₸"),
+    "role_admin": ("admin", "админ", "әкімші"),
+    "role_student": ("student", "студент", "студент"),
+    "st_active": ("active", "активен", "белсенді"),
+    "st_blocked": ("blocked", "заблокирован", "бұғатталған"),
+    "status_active": ("active", "активно", "белсенді"),
+    "status_sold": ("sold", "продано", "сатылды"),
+    "status_hidden": ("hidden", "скрыто", "жасырын"),
+    "you": ("you", "вы", "сіз"),
+    "btn_block": ("Block", "Заблокировать", "Бұғаттау"),
+    "btn_unblock": ("Unblock", "Разблокировать", "Бұғаттан шығару"),
+    "btn_make_admin": ("Make admin", "Сделать админом", "Әкімші ету"),
+    "btn_remove_admin": ("Remove admin", "Снять админа", "Әкімшіліктен алу"),
+    "btn_hide": ("Hide", "Скрыть", "Жасыру"),
+    "btn_show": ("Show", "Показать", "Көрсету"),
+    "btn_delete": ("Delete", "Удалить", "Жою"),
+    "btn_add": ("Add", "Добавить", "Қосу"),
+    "btn_save": ("Save", "Сохранить", "Сақтау"),
+    "confirm_delete_listing": ("Delete this listing permanently?", "Удалить объявление навсегда?",
+                               "Хабарландыруды біржола жою керек пе?"),
+    "confirm_delete_category": ("Delete this category?", "Удалить категорию?", "Санатты жою керек пе?"),
+    "no_users": ("No users found.", "Пользователи не найдены.", "Пайдаланушылар табылмады."),
+    "no_listings": ("No listings found.", "Объявления не найдены.", "Хабарландырулар табылмады."),
+    "adm_categories": ("Categories", "Категории", "Санаттар"),
+    "cat_name_ph": ("New category name", "Название новой категории", "Жаңа санат атауы"),
+    "cat_only_empty": ("Only empty categories can be deleted.", "Удалить можно только пустую категорию.",
+                       "Тек бос санатты жоюға болады."),
+    "adm_log": ("Recent admin actions", "Последние действия администраторов", "Әкімшілердің соңғы әрекеттері"),
+    "col_when": ("When (UTC)", "Когда (UTC)", "Уақыты (UTC)"),
+    "col_admin": ("Admin", "Администратор", "Әкімші"),
+    "col_action": ("Action", "Действие", "Әрекет"),
+    "col_target": ("Target", "Объект", "Нысан"),
+    "no_actions": ("No actions yet.", "Действий пока нет.", "Әзірге әрекеттер жоқ."),
+    "adm_cannot_block_admin": ("Administrators cannot be blocked.", "Администратора нельзя заблокировать.",
+                               "Әкімшіні бұғаттауға болмайды."),
+    "adm_user_blocked": ("{name} is blocked.", "{name}: аккаунт заблокирован.", "{name}: аккаунт бұғатталды."),
+    "adm_user_unblocked": ("{name} is unblocked.", "{name}: аккаунт разблокирован.", "{name}: аккаунт бұғаттан шығарылды."),
+    "adm_role_self": ("You cannot change your own role.", "Нельзя изменить собственную роль.",
+                      "Өз рөліңізді өзгерте алмайсыз."),
+    "adm_role_blocked": ("Unblock the user before making them an admin.",
+                         "Сначала разблокируйте пользователя, потом назначайте админом.",
+                         "Әкімші етпес бұрын пайдаланушыны бұғаттан шығарыңыз."),
+    "adm_now_admin": ("{name} is now an administrator.", "{name} теперь администратор.", "{name} енді әкімші."),
+    "adm_not_admin": ("{name} is no longer an administrator.", "{name} больше не администратор.",
+                      "{name} енді әкімші емес."),
+    "adm_sold_locked": ("Sold listings cannot be hidden or shown.", "Проданные объявления нельзя скрыть или показать.",
+                        "Сатылған хабарландыруларды жасыруға не көрсетуге болмайды."),
+    "adm_listing_hidden": ("Listing hidden.", "Объявление скрыто.", "Хабарландыру жасырылды."),
+    "adm_listing_shown": ("Listing shown.", "Объявление снова видно.", "Хабарландыру қайта көрсетілді."),
+    "adm_listing_deleted": ("Listing deleted.", "Объявление удалено.", "Хабарландыру жойылды."),
+    "cat_added": ("Category added.", "Категория добавлена.", "Санат қосылды."),
+    "cat_renamed": ("Category renamed.", "Категория переименована.", "Санат атауы өзгертілді."),
+    "cat_deleted": ("Category deleted.", "Категория удалена.", "Санат жойылды."),
+    "cat_bad_name": ("Category name must be {min}–{max} characters.",
+                     "Название категории: от {min} до {max} символов.",
+                     "Санат атауы {min}–{max} таңба болуы керек."),
+    "cat_exists": ("This category already exists.", "Такая категория уже есть.", "Мұндай санат бар."),
+    "cat_not_empty": ("Only empty categories can be deleted. This one has {n} listing(s).",
+                      "Удалить можно только пустую категорию. В этой объявлений: {n}.",
+                      "Тек бос санатты жоюға болады. Бұл санатта хабарландырулар бар: {n}."),
+}
+for _key, (_en, _ru, _kk) in SECURITY_ADMIN_TEXTS.items():
+    TRANSLATIONS["en"][_key], TRANSLATIONS["ru"][_key], TRANSLATIONS["kk"][_key] = _en, _ru, _kk
+
 
 def get_lang():
     code = request.cookies.get("lang")
@@ -340,7 +454,7 @@ def check_rate_limit():
     # use werkzeug's ProxyFix, never trust X-Forwarded-For from the client yourself.
     wait = rate_limit_hit(request.remote_addr or "unknown", request.method, request.path)
     if wait:
-        return (f"Too many requests. Try again in {wait} seconds.", 429,
+        return (t("too_many_requests", n=wait), 429,
                 {"Retry-After": str(wait), "Content-Type": "text/plain; charset=utf-8"})
     return None
 
@@ -626,9 +740,9 @@ def is_kbtu_email(email):
 def password_problem(password):
     """Return an error text, or None if the password is strong enough."""
     if len(password) < PASSWORD_MIN_LEN:
-        return f"Password must be at least {PASSWORD_MIN_LEN} characters."
+        return t("err_pw_short", n=PASSWORD_MIN_LEN)
     if not (re.search(r"[A-Za-z]", password) and re.search(r"\d", password)):
-        return "Password must contain at least one letter and one digit."
+        return t("err_pw_weak")
     return None
 
 
@@ -649,13 +763,13 @@ def register():
         email, password = f["email"].strip().lower(), f["password"]
         student_id = student_id.upper()
         if not (student_id and name and email and password):
-            flash("Fill in all fields.")
+            flash(t("err_fill_all"))
             return render_template("register.html")
         if not STUDENT_ID_RE.match(student_id):
-            flash("Student ID must look like 24B031936.")
+            flash(t("err_student_id"))
             return render_template("register.html")
         if not is_kbtu_email(email):
-            flash(f"Only university emails (@{ALLOWED_EMAIL_DOMAIN}) can register.")
+            flash(t("err_kbtu_email", domain=ALLOWED_EMAIL_DOMAIN))
             return render_template("register.html")
         problem = password_problem(password)
         if problem:
@@ -689,7 +803,7 @@ def login():
         user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
         if user and check_password_hash(user["password_hash"], request.form["password"]):
             if user["is_blocked"]:
-                flash("This account is blocked. Contact the administrator.")
+                flash(t("account_blocked"))
                 return render_template("login.html"), 403
             db.execute("DELETE FROM login_attempts WHERE email = ?", (email,))
             db.commit()
@@ -703,7 +817,7 @@ def login():
         if left > 0:
             flash(f"Wrong email or password. Attempts left: {left}.")
         else:
-            flash(f"Wrong email or password. Login locked for {LOGIN_WINDOW_MIN} minutes.")
+            flash(t("wrong_login_locked", n=LOGIN_WINDOW_MIN))
     return render_template("login.html")
 
 
