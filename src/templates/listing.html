@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_ui.html" import icon, slug, stars with context %}
 {% block content %}
+{% if not public %}<div class="flash warn">{{ t('hidden_by_admin') if item.status == 'hidden' else t('seller_is_blocked') }}</div>{% endif %}
 <div class="panel c-{{ slug(item.category) }}">
   <div class="detail">
     {% if item.image_path %}<img class="detail-photo" src="{{ url_for('static', filename=item.image_path) }}" alt="{{ item.title }}">
@@ -15,10 +16,12 @@
       {% if item.course or item.pickup_place %}<p>{% if item.course %}<a class="tag course" href="{{ url_for('index', course=item.course) }}" title="More items for this course">{{ item.course }}</a>{% endif %}{% if item.pickup_place %} 📍 Pickup: <b>{{ item.pickup_place }}</b>{% endif %}</p>{% endif %}
       <div class="actions">
         {% set on = item.listing_id in fav_ids %}
+        {% if public %}
         <form method="post" action="{{ url_for('toggle_favourite', listing_id=item.listing_id) }}">{{ csrf_field() }}
           <input type="hidden" name="next" value="{{ request.path }}">
           <button class="btn ghost {{ 'on' if on }}">{{ icon('heart') }} {{ 'Saved' if on else 'Save to favourites' }}</button>
         </form>
+        {% endif %}
         {% if me and me.user_id == item.seller_id %}
         <a class="btn" href="{{ url_for('edit_listing', listing_id=item.listing_id) }}">Edit</a>
         <form method="post" action="{{ url_for('delete_listing', listing_id=item.listing_id) }}" data-confirm="{{ t('confirm_delete_listing') }}">{{ csrf_field() }}
@@ -67,7 +70,8 @@
       <p class="muted">No messages yet.</p>
     {% endfor %}
 
-    {% if me.user_id != item.seller_id %}
+    {% if not public %}
+    {% elif me.user_id != item.seller_id %}
       <form method="post">{{ csrf_field() }}<label>{{ t('write_to_seller') }}</label>
         <textarea name="text" rows="2" maxlength="1000" required></textarea><p><button>{{ t('send') }}</button></p></form>
     {% elif buyers %}

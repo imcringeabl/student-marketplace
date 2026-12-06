@@ -624,8 +624,23 @@ def inject_user():
     unread = 0
     if me:
         unread = get_db().execute(
-            "SELECT COUNT(*) FROM messages WHERE receiver_id = ? AND is_read = 0", (me["user_id"],)).fetchone()[0]
+            f"""SELECT COUNT(*) FROM messages m JOIN listings l ON l.listing_id = m.listing_id
+                JOIN users s ON s.user_id = l.seller_id
+                WHERE m.receiver_id = :u AND m.is_read = 0 AND {VISIBLE_TO_USER_SQL}""",
+            {"u": me["user_id"]}).fetchone()[0]
     return {"me": me, "fav_ids": fav_ids, "unread": unread}
+
+
+# hidden listings and listings of blocked sellers: only the owner and admins can open them
+VISIBLE_TO_USER_SQL = "((l.status <> 'hidden' AND s.is_blocked = 0) OR l.seller_id = :u)"
+
+
+def is_public(item):
+    return item["status"] != "hidden" and not item["seller_blocked"]
+
+
+def can_see_listing(item, me):
+    return is_public(item) or (me is not None and (me["is_admin"] or me["user_id"] == item["seller_id"]))
 
 
 def login_required(view):
@@ -876,7 +891,7 @@ def new_listing():
 def get_listing(listing_id):
     row = get_db().execute(
         f"""SELECT l.*, c.name AS category, u.full_name AS seller, u.email AS seller_email,
-                  {SELLER_AVG_SQL}, {SELLER_N_SQL}
+                  u.is_blocked AS seller_blocked, {SELLER_AVG_SQL}, {SELLER_N_SQL}
            FROM listings l JOIN categories c ON c.category_id = l.category_id
            JOIN users u ON u.user_id = l.seller_id WHERE l.listing_id = ?""",
         (listing_id,)).fetchone()
@@ -889,11 +904,16 @@ def get_listing(listing_id):
 def listing(listing_id):
     db = get_db()
     item = get_listing(listing_id)
-    uid = session.get("user_id")
+    me = current_user()
+    if not can_see_listing(item, me):
+        abort(404)
+    uid = me["user_id"] if me else None
 
     if request.method == "POST":
         if not uid:
             return redirect(url_for("login", next=request.path))
+        if not is_public(item):
+            abort(403)
         text = request.form.get("text", "").strip()
         # buyer writes to the seller; seller replies to the chosen buyer
         if uid != item["seller_id"]:
@@ -948,6 +968,7 @@ def listing(listing_id):
         """SELECT r.*, u.full_name AS reviewer FROM reviews r JOIN users u ON u.user_id = r.reviewer_id
            WHERE r.listing_id = ? ORDER BY r.review_id DESC""", (listing_id,)).fetchall()
     return render_template("listing.html", item=item, messages=messages, buyers=buyers, saved_by=saved_by,
+                           public=is_public(item),
                            buyer_id=request.args.get("buyer", type=int),
                            may_review=may_review, review_note=review_note, reviews=reviews)
 
@@ -964,8 +985,9 @@ def inbox():
                   o.full_name AS other_name
            FROM messages m
            JOIN listings l ON l.listing_id = m.listing_id
+           JOIN users s ON s.user_id = l.seller_id
            JOIN users o ON o.user_id = CASE WHEN m.sender_id = :u THEN m.receiver_id ELSE m.sender_id END
-           WHERE m.sender_id = :u OR m.receiver_id = :u
+           WHERE (m.sender_id = :u OR m.receiver_id = :u) AND """ + VISIBLE_TO_USER_SQL + """
            ORDER BY m.sent_at DESC, m.message_id DESC""", {"u": uid}).fetchall()
     chats = {}   # one conversation = one listing + one other person; newest message comes first
     for m in rows:
@@ -988,6 +1010,9 @@ def mark_sold(listing_id):
     item = get_listing(listing_id)
     if item["seller_id"] != session["user_id"]:
         abort(403)  # only the owner may change the listing
+    if item["status"] == "hidden":
+        flash(t("cannot_sell_hidden"))
+        return redirect(url_for("listing", listing_id=listing_id))
     db = get_db()
     db.execute("UPDATE listings SET status = 'sold' WHERE listing_id = ?", (listing_id,))
     db.commit()
@@ -1079,6 +1104,8 @@ def my_listings():
 def add_review(listing_id):
     db = get_db()
     item = get_listing(listing_id)
+    if not is_public(item):
+        abort(404)
     uid = session["user_id"]
     ok, reason = can_review(db, item, uid)
     if not ok:
@@ -1102,8 +1129,12 @@ def add_review(listing_id):
 @app.route("/seller/<int:user_id>")
 def seller_profile(user_id):
     db = get_db()
-    seller = db.execute("SELECT user_id, full_name, created_at FROM users WHERE user_id = ?", (user_id,)).fetchone()
+    seller = db.execute("SELECT user_id, full_name, created_at, is_blocked FROM users WHERE user_id = ?",
+                        (user_id,)).fetchone()
     if seller is None:
+        abort(404)
+    me = current_user()
+    if seller["is_blocked"] and not (me and me["is_admin"]):
         abort(404)
     summary = db.execute("SELECT ROUND(AVG(rating), 1) AS avg, COUNT(*) AS n FROM reviews WHERE seller_id = ?",
                          (user_id,)).fetchone()
@@ -1146,7 +1177,8 @@ def toggle_favourite(listing_id):
     if "user_id" not in session:
         flash("Please log in to save listings.")
         return redirect(url_for("login", next=back))
-    get_listing(listing_id)  # 404 if it does not exist
+    if not is_public(get_listing(listing_id)):
+        abort(404)
     db = get_db()
     removed = db.execute("DELETE FROM favourites WHERE user_id = ? AND listing_id = ?",
                          (session["user_id"], listing_id)).rowcount
@@ -1166,7 +1198,7 @@ def favourites():
            FROM favourites f JOIN listings l ON l.listing_id = f.listing_id
            JOIN categories c ON c.category_id = l.category_id
            JOIN users u ON u.user_id = l.seller_id
-           WHERE f.user_id = ? AND l.status = 'active'
+           WHERE f.user_id = ? AND l.status = 'active' AND u.is_blocked = 0
            ORDER BY f.favourite_id DESC""", (session["user_id"],)).fetchall()
     return render_template("favourites.html", listings=rows)
 

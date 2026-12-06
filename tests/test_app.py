@@ -1120,6 +1120,42 @@ def test_tc106_admin_cannot_change_own_role_or_promote_blocked_user(client):
     assert count_rows("SELECT is_admin FROM users WHERE user_id = 3") == 0
 
 
+def test_tc107_hidden_listing_is_closed_for_other_students(client):
+    lid = count_rows("SELECT listing_id FROM listings WHERE status = 'hidden'")
+    assert client.get(f"/listing/{lid}").status_code == 404                     # guest
+    login(client)
+    assert client.get(f"/listing/{lid}").status_code == 404                     # another student
+    assert client.post(f"/listing/{lid}", data={"text": "Still for sale?"}).status_code == 404
+    assert client.post(f"/listing/{lid}/favourite", data={"next": "/"}).status_code == 404
+    assert count_rows(f"SELECT COUNT(*) FROM messages WHERE listing_id = {lid} AND text = 'Still for sale?'") == 0
+
+
+def test_tc108_owner_and_admin_still_see_hidden_listing(client):
+    lid = count_rows("SELECT listing_id FROM listings WHERE status = 'hidden'")
+    owner = count_rows(f"SELECT u.email FROM listings l JOIN users u ON u.user_id = l.seller_id WHERE l.listing_id = {lid}")
+    login(client, email=owner)
+    r = client.get(f"/listing/{lid}")
+    assert r.status_code == 200 and b"hidden by the administrator" in r.data
+    r = client.post(f"/listing/{lid}/sold", follow_redirects=True)            # cannot escape moderation
+    assert b"cannot be marked as sold" in r.data
+    assert count_rows(f"SELECT status FROM listings WHERE listing_id = {lid}") == "hidden"
+    client.post("/logout")
+    login(client, email="admin@kbtu.kz")
+    assert client.get(f"/listing/{lid}").status_code == 200
+
+
+def test_tc109_blocked_seller_listing_and_profile_are_closed(client):
+    login(client, email="admin@kbtu.kz")
+    client.post("/admin/user/1/block")                         # aruzhan sells listing 1
+    assert client.get("/listing/1").status_code == 200         # admin can still check it
+    assert client.get("/seller/1").status_code == 200
+    client.post("/logout")
+    assert client.get("/listing/1").status_code == 404
+    assert client.get("/seller/1").status_code == 404
+    login(client, email="dias@kbtu.kz")
+    assert client.get("/listing/1").status_code == 404
+
+
 def test_tc112_logout_only_by_post_and_csp_has_no_inline_scripts(client):
     login(client)
     assert client.get("/logout").status_code == 405             # a link on another site cannot log you out
