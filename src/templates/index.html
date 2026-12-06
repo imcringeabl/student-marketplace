@@ -33,7 +33,26 @@
   {% endfor %}
 </div>
 
-{% if grouped %}
+{% if q %}
+  <h2 class="res-title">{{ t('res_listings') }} <small>{{ listings|length }}</small></h2>
+  <div class="grid">
+    {% for l in listings %}{{ card(l) }}{% else %}<div class="empty">{{ t('res_no_listings') }}</div>{% endfor %}
+  </div>
+
+  <h2 class="res-title">{{ t('res_sellers') }} <small>{{ sellers|length }}</small></h2>
+  <div class="chips">
+    {% for s in sellers %}
+      <a class="chip" href="{{ url_for('seller_profile', user_id=s.user_id) }}">{{ icon('bag') }} {{ s.full_name }} <small>{{ t('res_n_listings', n=s.n) }}</small></a>
+    {% else %}<p class="muted">{{ t('res_no_sellers') }}</p>{% endfor %}
+  </div>
+
+  <h2 class="res-title">{{ t('res_categories') }} <small>{{ found_categories|length }}</small></h2>
+  <div class="chips">
+    {% for c in found_categories %}
+      <a class="chip c-{{ slug(c.name) }}" href="{{ url_for('index', category=c.category_id) }}">{{ icon(slug(c.name)) }} {{ c.name }} <small>{{ c.n }}</small></a>
+    {% else %}<p class="muted">{{ t('res_no_categories') }}</p>{% endfor %}
+  </div>
+{% elif grouped %}
   {% for name, items in listings|groupby('category') %}{{ section(name, items) }}{% endfor %}
   {% if not listings %}<div class="empty">Nothing listed yet.</div>{% endif %}
 {% else %}

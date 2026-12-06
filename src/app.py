@@ -324,6 +324,19 @@ SECURITY_ADMIN_TEXTS = {
 for _key, (_en, _ru, _kk) in SECURITY_ADMIN_TEXTS.items():
     TRANSLATIONS["en"][_key], TRANSLATIONS["ru"][_key], TRANSLATIONS["kk"][_key] = _en, _ru, _kk
 
+SEARCH_TEXTS = {
+    "res_listings": ("Listings", "Объявления", "Хабарландырулар"),
+    "res_sellers": ("Sellers", "Продавцы", "Сатушылар"),
+    "res_categories": ("Categories", "Категории", "Санаттар"),
+    "res_no_listings": ("No listings found. Try another filter.", "Объявления не найдены. Попробуйте другой фильтр.",
+                        "Хабарландырулар табылмады. Басқа сүзгіні қолданып көріңіз."),
+    "res_no_sellers": ("No sellers with this name.", "Нет продавцов с таким именем.", "Мұндай атаумен сатушылар жоқ."),
+    "res_no_categories": ("No categories with this name.", "Нет категорий с таким названием.", "Мұндай атаумен санаттар жоқ."),
+    "res_n_listings": ("{n} listing(s)", "объявлений: {n}", "хабарландыру: {n}"),
+}
+for _key, (_en, _ru, _kk) in SEARCH_TEXTS.items():
+    TRANSLATIONS["en"][_key], TRANSLATIONS["ru"][_key], TRANSLATIONS["kk"][_key] = _en, _ru, _kk
+
 
 def get_lang():
     code = request.cookies.get("lang")
@@ -743,9 +756,20 @@ def index():
     courses = [r[0] for r in db.execute(
         "SELECT DISTINCT course FROM listings WHERE status = 'active' AND course IS NOT NULL ORDER BY course")]
     grouped = not (q or category or max_price or condition or course or sort != "price_asc")   # home page = sections by category
+
+    # search by keyword also looks at sellers (by name) and categories (by name)
+    sellers, found_categories = [], []
+    if q:
+        sellers = db.execute(
+            """SELECT u.user_id, u.full_name, COUNT(l.listing_id) AS n
+               FROM users u JOIN listings l ON l.seller_id = u.user_id AND l.status = 'active'
+               WHERE u.full_name LIKE ? AND u.is_blocked = 0
+               GROUP BY u.user_id ORDER BY u.full_name LIMIT 10""", (f"%{q}%",)).fetchall()
+        found_categories = [c for c in categories if q.lower() in c["name"].lower()]
     return render_template("index.html", listings=listings, categories=categories,
                            q=q, category=category, max_price=max_price, grouped=grouped,
-                           condition=condition, sort=sort, course=course, courses=courses)
+                           condition=condition, sort=sort, course=course, courses=courses,
+                           sellers=sellers, found_categories=found_categories)
 
 
 # ---------- validation helpers ----------

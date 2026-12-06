@@ -1203,3 +1203,36 @@ def test_tc113_admin_panel_and_security_messages_are_translated(client):
     assert "Әкімші панелі" in page and "Санаттар" in page
     for lang in ("ru", "kk"):
         assert set(marketplace.TRANSLATIONS[lang]) == set(marketplace.TRANSLATIONS["en"])
+
+
+def test_tc114_search_finds_sellers_by_name(client):
+    html = client.get("/?q=dias").data.decode("utf-8")
+    assert "Listings" in html and "Sellers" in html and "Categories" in html      # three result blocks
+    assert "Dias Omarov" in html and "/seller/" in html                            # the seller is a link to the profile
+    assert "No categories with this name." in html                                # nothing in the third block
+
+
+def test_tc115_search_finds_categories_by_name(client):
+    html = client.get("/?q=books").data.decode("utf-8")
+    block = html.split("Categories", 1)[1]                                         # the part after the Categories heading
+    assert "Books" in block and "category=" in block
+    assert "No sellers with this name." in html
+
+
+def test_tc116_search_hides_blocked_sellers_and_sellers_without_listings(client):
+    db = sqlite3.connect(marketplace.DB_PATH)
+    db.execute("UPDATE users SET is_blocked = 1 WHERE full_name = 'Dias Omarov'")
+    db.execute("DELETE FROM listings WHERE seller_id = (SELECT user_id FROM users WHERE full_name = 'Madina Kassym')")
+    db.commit(); db.close()
+    assert "Dias Omarov" not in client.get("/?q=dias").data.decode("utf-8")        # blocked seller is not shown
+    assert "Madina Kassym" not in client.get("/?q=madina").data.decode("utf-8")    # a user with no listings is not shown
+
+
+def test_tc117_search_result_blocks_are_translated(client):
+    client.get("/lang/ru")
+    html = client.get("/?q=dias").data.decode("utf-8")
+    assert "Продавцы" in html and "Объявления" in html and "Категории" in html
+    client.get("/lang/kk")
+    html = client.get("/?q=dias").data.decode("utf-8")
+    assert "Сатушылар" in html and "Санаттар" in html
+
