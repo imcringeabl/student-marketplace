@@ -13,7 +13,7 @@
 
 | Student ID | GitHub | My contribution |
 |---|---|---|
-| 24B031831 | [imcringeabl](https://github.com/imcringeabl) | Architecture & Security: base structure (Flask + SQLite, schema), CSRF, session cookie protection, security headers, rate limiter per IP, secret key outside the code, admin panel with roles and audit log, open-redirect fix, project structure (`src/`, `seed/`, `docs/`, `.env.example`) |
+| 24B031831 | [imcringeabl](https://github.com/imcringeabl) | Architecture & Security: base structure (Flask + SQLite, schema), CSRF, session cookie protection, security headers, rate limiter per IP, secret key outside the code, admin panel (users, roles, listings, categories CRUD) with audit log, moderation (hidden listings / blocked sellers closed), login lock per email + IP, logout by POST, CSP without inline scripts, translated security and admin texts, open-redirect fix, project structure (`src/`, `seed/`, `docs/`, `.env.example`) |
 | 24B031936 | [lya33at](https://github.com/lya33at) | Data & Database: database backup and restore (`backup.py` + tests), ER diagram, README |
 | 24B031765 | [Zhanaiym444](https://github.com/Zhanaiym444) | System Analysis & Requirements: problem, users and requirements, competitor analysis and SWOT (`docs/`) |
 | 24B031702 | [bekbossynminsiz](https://github.com/bekbossynminsiz) | Application & Development: multi-language EN / RU / KZ, message filter (links, profanity) |
@@ -42,7 +42,7 @@ Demo accounts (demo data only, not real passwords):
 
 Tests:
 
-    python -m pytest -v      # 103 tests: TC-01 ... TC-100 + 3 backup tests
+    python -m pytest -v      # 116 tests: TC-01 ... TC-113 + 3 backup tests
 
 ## Demo components
 
@@ -51,7 +51,7 @@ Tests:
 | 5+ functions | ✅ Works | Register / log in (@kbtu.kz), post / edit / delete listing with photo, messages + inbox, favourites, mark as sold + seller reviews, stats page | [src/app.py](src/app.py) |
 | Multi-language | ✅ Works | EN / RU / KZ switch in the top menu (saved in a cookie, browser language by default); menu, home, search, login, register and chat translated | `TRANSLATIONS`, `/lang/<code>` in [src/app.py](src/app.py) |
 | Search | ✅ Works | Keyword, category, max price, condition, course code; sort by price, newest, best-rated sellers | `index()` in [src/app.py](src/app.py) |
-| Admin panel | ✅ Works | `/admin`, only for admins (403 for students): block / unblock users, hide / delete listings, search, audit log | `admin_required` in [src/app.py](src/app.py), [admin.html](src/templates/admin.html) |
+| Admin panel | ✅ Works | `/admin`, only for admins (403 for students): full CRUD for categories, give / take admin role, block / unblock users, hide / show / delete listings, search, audit log; EN / RU / KZ | `admin_required` in [src/app.py](src/app.py), [admin.html](src/templates/admin.html) |
 
 ## Project structure
 
@@ -101,7 +101,9 @@ When a listing is deleted or its photo is replaced, the old file is deleted too.
 ## Security
 - Registration only with `@kbtu.kz` email; student ID must match `24B031936` format.
 - Password policy: min 8 characters, at least one letter and one digit (stored as hash).
-- Login brute-force protection: 5 wrong passwords for an email → locked for 15 minutes (table `login_attempts`, HTTP 429).
+- Login brute-force protection (table `login_attempts`, HTTP 429): 5 wrong passwords for one email from one IP, or 20 from all IPs together, lock the login for 15 minutes. A stranger cannot lock someone else's account from his own computer.
+- Logout is a POST form with CSRF token, so a link on another site cannot log a user out.
+- Hidden listings and listings of blocked students open only for the owner and admins (404 for everyone else); nobody can message, save or review them, and the owner cannot mark a hidden listing as sold.
 - Messages: max 5 per minute per user, max 1000 characters; a seller can reply only to users who wrote about the listing.
 - CSRF protection: every POST form carries a secret per-session token (`csrf_token`), requests without it get HTTP 400.
 - `next` redirect after login is limited to local paths (no open redirect; `//` and `\` are refused).
@@ -118,8 +120,10 @@ When a listing is deleted or its photo is replaced, the old file is deleted too.
 
 ## Admin panel
 - `/admin` (link "Admin" in the menu, visible only to admins). Access: `users.is_admin = 1`; guests go to login, other students get 403.
-- Users: search, block / unblock. A blocked student cannot log in, is logged out on the next request, and their listings disappear from search. Admins cannot be blocked.
+- Users: search, block / unblock, give / take the admin role. A blocked student cannot log in, is logged out on the next request, and their listings and profile are closed. Admins cannot be blocked; an admin cannot change his own role (so at least one admin always stays); a blocked student cannot be made admin.
 - Listings: hide / show (moderation) or delete (photo file is deleted too).
+- Categories (CRUD): add, rename, delete. Names are 2–40 characters and unique (letter case ignored); a category with listings cannot be deleted.
+- The whole panel and its messages are translated (EN / RU / KZ).
 - Audit log: every admin action is saved in table `admin_log` (who, what, target, time); the last 20 are shown on the page.
 - All admin actions are POST forms with CSRF token. An old `marketplace.db` gets `is_admin` / `is_blocked` columns automatically, but the admin account is in `seed.sql`, so delete the old DB once to create it.
 
@@ -148,6 +152,11 @@ average / lowest / highest price per category, top 3 listings saved to favourite
 - TC-90 — `next` with a backslash (`/\evil.com`) is not an open redirect.
 - TC-91 ... TC-94 — language switch EN / RU / KZ, unknown language ignored, browser language used, messages with links or profanity rejected.
 - TC-95 — `.env` file is loaded, a real environment variable wins.
+- TC-101 ... TC-106 — admin: categories create / rename / delete, name rules, non-empty category kept, students get 403, give / take admin role, own role and blocked users protected.
+- TC-107 ... TC-109 — moderation: hidden listing is 404 for others (no messages, no favourites), owner and admin still see it, owner cannot mark it sold; blocked seller's listing and profile are closed.
+- TC-110 ... TC-111 — login lock: a stranger cannot lock the admin out; brute force over many IPs is still locked.
+- TC-112 — logout only by POST; CSP has no `unsafe-inline` scripts and templates have no inline JS.
+- TC-113 — admin panel and security messages in RU / KZ; all languages have the same keys.
 - TC-96 ... TC-100 — security: XSS in a title / description / message is shown as text; SQL injection in search and login does nothing; login gives the same answer for a wrong password and an unknown email (no user enumeration); password hashes never appear on any page, even `/admin`; an uploaded file named `../../evil.png` is saved under a random name inside `uploads/` only (no path traversal).
 
 ## Continuous integration
@@ -156,8 +165,8 @@ GitHub Actions (`.github/workflows/tests.yml`) runs all tests on every push and 
 
 ## Cookie protection
 - Session cookie `sm_session`: `HttpOnly` (JS cannot read it), `SameSite=Lax` (not sent on cross-site POST), `Secure` when `COOKIE_SECURE=1` (set it when running over HTTPS).
-- Session lasts 2 hours of inactivity (`PERMANENT_SESSION_LIFETIME`); logout clears it.
-- Headers: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Content-Security-Policy`, `Referrer-Policy`, `Cache-Control: no-store` on private pages, HSTS when Secure is on.
+- Session lasts 2 hours of inactivity (`PERMANENT_SESSION_LIFETIME`); logout (POST) clears it.
+- Headers: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Content-Security-Policy` (`script-src 'self'`: all JS is in `static/js/app.js`, no inline scripts), `Referrer-Policy`, `Cache-Control: no-store` on private pages, HSTS when Secure is on.
 - Rate limiter per IP (sliding window, `RATE_LIMITS` in `src/app.py`), answers HTTP 429 + `Retry-After`:
   login 10/min, register 5 per 10 min, new listing 10 per 10 min, any other POST 30/min, any page 120/min.
   Complements the per-email login lock: one IP can no longer try passwords on many emails.

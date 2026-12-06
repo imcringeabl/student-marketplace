@@ -21,6 +21,11 @@ Nothing is committed only because "AI said so".
 | Security review of login redirect | Found that `/\evil.com` passed the `safe_next()` check | Reproduced it by hand, fixed the check, added TC-90. |
 | Repository repair after an overwrite | Showed that a web upload replaced `app.py` with an old version (−742 lines) and helped merge the EN/RU/KZ translations back | We decided to keep our teammate's translations; checked all tests pass and GitHub Actions is green after the push. |
 | Project structure and documents | Moving code to `src/`, demo data to `seed/`, `.env.example`, drafts of `docs/` and the use-case / architecture diagrams | Checked every path still works (`python src/app.py`, all tests), and checked the diagrams against the real tables and routes. |
+| Gap check before the final | Compared the repo with the final requirements: admin panel had no Create, the admin page was English only | Added categories CRUD and admin role switch; decided the rules ourselves (non-empty category is not deleted, admin cannot change his own role, blocked student cannot become admin). Tests TC-101 … TC-106, checked by hand in EN / RU / KZ. |
+| Moderation audit | Showed that a hidden listing still opened by direct link and could get messages and favourites, and the owner could mark it sold | Reproduced it in the browser as guest / student / owner / admin, closed it (404 for others, owner and admin still see it with a notice), tests TC-107 … TC-109. |
+| Login lock and logout | Pointed out that 5 wrong passwords from anyone locked the admin out, and that logout by GET can be triggered from another site | Changed the lock to email + IP (5) plus all IPs (20) and logout to a POST form; tests TC-110 … TC-112. |
+| CSP without inline scripts | Moving the inline JS (`confirm`, message bubble, photo preview) to `static/js/app.js` | Removed `'unsafe-inline'` from `script-src`, checked in the browser console that there are no CSP errors and that delete confirmations still work. |
+| RU / KZ texts for admin and security messages | Draft translations | Checked the texts on the pages myself; test TC-113 checks all languages have the same keys. |
 
 ## 24B031936 — Data & Database
 | Task | What AI gave | What I checked or changed |

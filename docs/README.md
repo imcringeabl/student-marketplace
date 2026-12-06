@@ -5,7 +5,7 @@
 | Aim and objectives (problem, users, aim, 5 objectives) | [aim_and_objectives.md](aim_and_objectives.md) |
 | Competitor analysis (OLX.kz, Kaspi.kz, Telegram/Instagram groups) | [competitor_analysis.md](competitor_analysis.md) |
 | SWOT analysis | [swot.md](swot.md) |
-| Use-case diagram (3 actors, 13 use cases) | [use_case_diagram.png](use_case_diagram.png) |
+| Use-case diagram (3 actors, 15 use cases) | [use_case_diagram.png](use_case_diagram.png) |
 | ER diagram (8 tables from `src/schema.sql`, PK and FK) | [er_diagram.png](er_diagram.png) |
 | Architecture diagram (browser → Flask → SQLite) | [architecture.png](architecture.png) |
 

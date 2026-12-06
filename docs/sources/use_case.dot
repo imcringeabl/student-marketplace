@@ -12,9 +12,10 @@ digraph UC {
     uc5 [label="Post / edit / delete listing\n(with photo)"]; uc6 [label="Message seller / reply"];
     uc7 [label="Mark item as sold"]; uc8 [label="Save to favourites"];
     uc9 [label="Rate seller after a deal"]; uc10 [label="View stats"];
-    uc11 [label="Block / unblock user"]; uc12 [label="Hide / delete listing"]; uc13 [label="View admin log"];
+    uc11 [label="Block / unblock user"]; uc12 [label="Hide / show / delete listing"]; uc13 [label="View admin log"];
+    uc14 [label="Add / rename / delete category"]; uc15 [label="Give / take admin role"];
   }
   guest -> {uc1 uc2 uc3 uc4};
   student -> {uc1 uc2 uc4 uc5 uc6 uc7 uc8 uc9 uc10};
-  admin -> {uc4 uc11 uc12 uc13};
+  admin -> {uc4 uc11 uc12 uc13 uc14 uc15};
 }
