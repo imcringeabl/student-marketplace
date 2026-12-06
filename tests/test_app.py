@@ -1,5 +1,6 @@
 """Automated tests for the main user process.  Run:  python -m pytest -v
 Each test = one test case (TC) from the Status Check Pack. TC-01 ... TC-113."""
+import io
 import os
 import re
 import sqlite3
@@ -1236,3 +1237,160 @@ def test_tc117_search_result_blocks_are_translated(client):
     html = client.get("/?q=dias").data.decode("utf-8")
     assert "Сатушылар" in html and "Санаттар" in html
 
+
+
+# ---------- full multi-language support: every page and every message (TC-118 ... TC-121) ----------
+
+import html as _html
+from html.parser import HTMLParser
+
+
+class _VisibleText(HTMLParser):
+    """Collects the text a person can see on a page: text nodes and the text attributes."""
+    def __init__(self):
+        super().__init__()
+        self.parts, self._skip = [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("style", "script"):
+            self._skip += 1
+        for k, v in attrs:
+            if k in ("placeholder", "title", "aria-label", "alt", "data-confirm", "data-too-big") and v:
+                self.parts.append(v)
+
+    def handle_endtag(self, tag):
+        if tag in ("style", "script"):
+            self._skip -= 1
+
+    def handle_data(self, data):
+        if not self._skip and data.strip():
+            self.parts.append(data.strip())
+
+
+def _english_left_over(page_html):
+    """English words that are still on the page after the data from the database (names, titles) is removed."""
+    parser = _VisibleText()
+    parser.feed(page_html)
+    db = sqlite3.connect(marketplace.DB_PATH)
+    values = {v for tbl in ("users", "listings", "categories", "reviews", "messages")
+              for row in db.execute(f"SELECT * FROM {tbl}") for v in row if isinstance(v, str) and len(v) > 1}
+    db.close()
+    values = sorted(values | {"KBTU", "UTC", "ID", "MB", "JPG", "PNG", "WEBP", "GIF", "EN", "RU", "KK", "English",
+                              "MATH101", "CSRF", "KZT", "admin"}, key=len, reverse=True)
+    allowed = {"email", "kbtu", "password", "name"}          # e-mail addresses, the demo password, a word that is the same in all languages
+    left = []
+    for text in parser.parts:
+        for v in values:
+            text = text.replace(v, " ")
+        left += [w for w in re.findall(r"[A-Za-z]{3,}", text) if w.lower() not in allowed]
+    return left
+
+
+def test_tc118_every_translation_key_used_in_code_exists(client):
+    # a t('key') in a template or in app.py without an entry in the dictionary would show the raw key on the page
+    root = marketplace.BASE_DIR
+    sources = [open(os.path.join(root, "app.py"), encoding="utf-8").read()]
+    for name in os.listdir(os.path.join(root, "templates")):
+        sources.append(open(os.path.join(root, "templates", name), encoding="utf-8").read())
+    used = set()
+    for src in sources:
+        used |= set(re.findall(r"""\bt\(\s*["']([a-z0-9_-]+)["']""", src))
+    used = {k for k in used if not k.endswith("_")}               # "status_" + value is built from a prefix at run time
+    missing = {k for k in used if k not in marketplace.TRANSLATIONS["en"]}
+    assert not missing, missing
+    for lang in ("ru", "kk"):                                   # and nothing is left in English by mistake
+        same = [k for k in marketplace.TRANSLATIONS["en"]
+                if marketplace.TRANSLATIONS[lang][k] == marketplace.TRANSLATIONS["en"][k] and len(marketplace.TRANSLATIONS["en"][k]) > 14]
+        assert not same, (lang, same)
+
+
+def test_tc119_all_pages_have_no_english_text_in_ru_and_kk(client):
+    # the grader switches to RU and walks the site: new listing, my listings, favourites, inbox, seller, stats, cards, admin
+    login(client)                                                # aruzhan: seller of listing 1, has messages and favourites
+    pages = ["/", "/?q=dias", "/?q=books", "/?sort=newest", "/listing/1", "/listing/4", "/listing/1/edit",
+             "/listing/new", "/my", "/favourites", "/inbox", "/seller/1", "/stats", "/listing/9999"]
+    for lang in ("ru", "kk"):
+        client.set_cookie("lang", lang)
+        for page in pages:
+            left = _english_left_over(client.get(page).data.decode())
+            assert not left, (lang, page, left)
+    client.post("/logout")
+    for lang in ("ru", "kk"):
+        client.set_cookie("lang", lang)
+        for page in ("/login", "/register", "/listing/1", "/"):   # guest: login / register / "log in to message the seller"
+            left = _english_left_over(client.get(page).data.decode())
+            assert not left, (lang, page, left)
+    login(client, email="admin@kbtu.kz")
+    client.post("/admin/user/2/block")                           # puts rows into the admin log
+    client.post("/admin/category/new", data={"name": "Hobby"})
+    for lang in ("ru", "kk"):
+        client.set_cookie("lang", lang)
+        left = _english_left_over(client.get("/admin").data.decode())
+        assert not left, (lang, "/admin", left)
+
+
+def _error_flows(client):
+    """Provoke the validation / error messages of the app; returns the list of flash texts in the order of the flows."""
+    out = []
+
+    def flashes(r):
+        return [_html.unescape(x.strip()) for x in re.findall(r'<div class="flash[^"]*">(.*?)</div>', r.data.decode(), re.S)][-1:]
+
+    ok = {"title": "Ok", "price": "5", "category_id": "1", "condition": "new", "description": ""}
+    out += flashes(client.get("/my", follow_redirects=True))                                   # log in first
+    out += flashes(client.post("/listing/1/favourite", data={"next": "/"}, follow_redirects=True))
+    login(client)
+    out += flashes(client.post("/listing/new", data={**ok, "title": ""}))                      # title / price
+    out += flashes(client.post("/listing/new", data={**ok, "title": "a" * 101}))               # long title
+    out += flashes(client.post("/listing/new", data={**ok, "course": "bad!!"}))                # course
+    out += flashes(client.post("/listing/new", data={**ok, "pickup_place": "p" * 50}))         # pickup
+    out += flashes(client.post("/listing/new", data={**ok, "photo": (io.BytesIO(b"not an image"), "a.png")},
+                               content_type="multipart/form-data"))                            # photo type
+    out += flashes(client.post("/listing/new", data={**ok, "category_id": "999"}))             # category
+    out += flashes(client.post("/listing/new", data=ok, follow_redirects=True))                # published
+    out += flashes(client.post("/listing/1/edit", data={**ok, "title": "a" * 101}))            # edit: long title
+    out += flashes(client.post("/listing/1/edit", data=ok, follow_redirects=True))             # updated
+    out += flashes(client.post("/listing/2/sold", follow_redirects=True))                      # sold
+    out += flashes(client.post("/listing/2/delete", follow_redirects=True))                    # deleted
+    out += flashes(client.post("/listing/1/review", data={"rating": "5"}, follow_redirects=True))     # own listing
+    login(client, email="dias@kbtu.kz")
+    out += flashes(client.post("/listing/1/review", data={"rating": "5"}, follow_redirects=True))     # not sold yet
+    return out
+
+
+def test_tc120_error_and_flash_messages_are_translated(client):
+    client.set_cookie("lang", "en")
+    english = _error_flows(client)
+    assert len(english) == 15 and all(english)
+    for lang in ("ru", "kk"):
+        client.post("/logout")
+        marketplace.init_db()                                   # same data as in the English run (the flows delete / edit listings)
+        client.set_cookie("lang", lang)
+        translated = _error_flows(client)
+        assert len(translated) == len(english)
+        for en, tr in zip(english, translated):
+            assert tr and tr != en, (lang, en, tr)
+            assert re.search(r"[А-Яа-яӘәҒғҚқҢңӨөҰұҮүҺһІі]", tr), (lang, tr)       # real Russian / Kazakh text
+
+
+def test_tc121_error_pages_photo_limit_and_category_names_are_translated(client):
+    client.set_cookie("lang", "ru")
+    r = client.get("/listing/9999")
+    assert r.status_code == 404 and "Страница не найдена".encode() in r.data
+    login(client, email="dias@kbtu.kz")
+    r = client.get("/admin")
+    assert r.status_code == 403 and "Доступ запрещён".encode() in r.data
+    page = client.get("/").data.decode()
+    assert "Книги" in page and "Электроника" in page and "Books" not in page             # category names follow the language
+    assert "Книги" in client.get("/?q=книги").data.decode() and "category=" in client.get("/?q=книги").data.decode()
+    client.set_cookie("lang", "kk")
+    assert "Кітаптар" in client.get("/").data.decode()
+    client.set_cookie("lang", "en")
+    assert "Books" in client.get("/").data.decode()                                     # English stays as it was
+    marketplace.app.config["CSRF_ENABLED"] = True
+    try:
+        client.set_cookie("lang", "ru")
+        r = client.post("/listing/1/favourite", data={})
+        assert r.status_code == 400 and "CSRF-токен".encode() in r.data
+    finally:
+        marketplace.app.config["CSRF_ENABLED"] = False

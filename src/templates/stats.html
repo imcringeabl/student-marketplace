@@ -1,26 +1,26 @@
 {% extends "base.html" %}
 {% from "_ui.html" import icon, slug with context %}
-{% block title %}Statistics · Student Marketplace{% endblock %}
+{% block title %}{{ t('stats_title') }} · {{ t('site_name') }}{% endblock %}
 {% block content %}
-<h2 style="margin-bottom:16px">{{ icon('grid', 22) }} Marketplace statistics</h2>
+<h2 style="margin-bottom:16px">{{ icon('grid', 22) }} {{ t('stats_heading') }}</h2>
 
 <div class="stat-row">
-  <div class="panel stat"><div class="muted">Students</div><div class="num">{{ s.totals.users }}</div></div>
-  <div class="panel stat"><div class="muted">Listings</div><div class="num">{{ s.totals.listings }}</div></div>
-  <div class="panel stat"><div class="muted">Active</div><div class="num">{{ s.by_status.get('active', 0) }}</div></div>
-  <div class="panel stat"><div class="muted">Sold</div><div class="num">{{ s.by_status.get('sold', 0) }}</div></div>
-  <div class="panel stat"><div class="muted">Hidden</div><div class="num">{{ s.by_status.get('hidden', 0) }}</div></div>
-  <div class="panel stat"><div class="muted">Messages</div><div class="num">{{ s.totals.messages }}</div></div>
+  <div class="panel stat"><div class="muted">{{ t('adm_students') }}</div><div class="num">{{ s.totals.users }}</div></div>
+  <div class="panel stat"><div class="muted">{{ t('adm_listings') }}</div><div class="num">{{ s.totals.listings }}</div></div>
+  <div class="panel stat"><div class="muted">{{ t('stat_active') }}</div><div class="num">{{ s.by_status.get('active', 0) }}</div></div>
+  <div class="panel stat"><div class="muted">{{ t('stat_sold') }}</div><div class="num">{{ s.by_status.get('sold', 0) }}</div></div>
+  <div class="panel stat"><div class="muted">{{ t('stat_hidden') }}</div><div class="num">{{ s.by_status.get('hidden', 0) }}</div></div>
+  <div class="panel stat"><div class="muted">{{ t('adm_messages') }}</div><div class="num">{{ s.totals.messages }}</div></div>
 </div>
 
 <div class="panel" style="margin-top:16px">
-  <h3>Active listings by category</h3>
+  <h3>{{ t('stats_by_category') }}</h3>
   <div class="scroll">
   <table class="stats">
-    <tr><th>Category</th><th>Active</th><th>Average, ₸</th><th>Lowest, ₸</th><th>Highest, ₸</th></tr>
+    <tr><th>{{ t('category') }}</th><th>{{ t('stat_active') }}</th><th>{{ t('col_avg') }}</th><th>{{ t('col_min') }}</th><th>{{ t('col_max') }}</th></tr>
     {% for c in s.by_category %}
     <tr class="c-{{ slug(c.name) }}">
-      <td><span class="tag">{{ c.name }}</span></td>
+      <td><span class="tag">{{ cat_label(c.name) }}</span></td>
       <td>{{ c.active }}</td>
       <td>{{ "{:,}".format(c.avg_price) if c.avg_price is not none else "—" }}</td>
       <td>{{ "{:,}".format(c.min_price) if c.min_price is not none else "—" }}</td>
@@ -32,13 +32,13 @@
 </div>
 
 <div class="panel" style="margin-top:16px">
-  <h3>{{ icon('heart') }} Most saved to favourites</h3>
+  <h3>{{ icon('heart') }} {{ t('stats_top_fav') }}</h3>
   <table class="stats">
-    <tr><th>Listing</th><th>Saved, times</th></tr>
-    {% for t in s.top_favourites %}
-    <tr><td><a href="{{ url_for('listing', listing_id=t.listing_id) }}">{{ t.title }}</a></td><td>{{ t.saves }}</td></tr>
+    <tr><th>{{ t('col_listing') }}</th><th>{{ t('col_saved') }}</th></tr>
+    {% for row in s.top_favourites %}
+    <tr><td><a href="{{ url_for('listing', listing_id=row.listing_id) }}">{{ row.title }}</a></td><td>{{ row.saves }}</td></tr>
     {% else %}
-    <tr><td colspan="2" class="muted">No favourites yet</td></tr>
+    <tr><td colspan="2" class="muted">{{ t('no_fav_yet') }}</td></tr>
     {% endfor %}
   </table>
 </div>
