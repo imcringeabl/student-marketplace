@@ -78,8 +78,10 @@ app.config["MAX_CONTENT_LENGTH"] = MAX_PHOTO_MB * 1024 * 1024
 ALLOWED_EMAIL_DOMAIN = "kbtu.kz"                      # only university accounts
 STUDENT_ID_RE = re.compile(r"^\d{2}[A-Z]\d{6}$")      # e.g. 24B031936
 PASSWORD_MIN_LEN = 8
-MAX_LOGIN_FAILS = 5            # failed logins allowed ...
-LOGIN_WINDOW_MIN = 15          # ... within this many minutes, then the account is locked for that time
+MAX_LOGIN_FAILS = 5            # failed logins per email from one IP ...
+MAX_LOGIN_FAILS_ANY_IP = 20    # ... and per email from all IPs together ...
+LOGIN_WINDOW_MIN = 15          # ... within this many minutes, then login is locked for that time
+CATEGORY_NAME_MIN, CATEGORY_NAME_MAX = 2, 40
 MAX_MESSAGES = 5               # messages a user may send ...
 MESSAGE_WINDOW_SEC = 60        # ... within this many seconds
 MAX_MESSAGE_LEN = 1000
@@ -1215,7 +1217,7 @@ def stats():
 
 # ---------- admin panel ----------
 # Only users with users.is_admin = 1. Guests are sent to login, other students get 403.
-# Admin can block / unblock students and hide / show / delete listings. Every action is written to admin_log.
+# Admin manages users (block, role), listings (hide, delete) and categories (CRUD). Every action goes to admin_log.
 
 def admin_required(view):
     @wraps(view)
@@ -1250,29 +1252,57 @@ def admin():
            FROM listings l JOIN users u ON u.user_id = l.seller_id
            WHERE l.title LIKE ? OR u.full_name LIKE ?
            ORDER BY l.listing_id DESC""", (like, like)).fetchall()
+    categories = db.execute(
+        """SELECT c.category_id, c.name, COUNT(l.listing_id) AS n
+           FROM categories c LEFT JOIN listings l ON l.category_id = c.category_id
+           WHERE c.name LIKE ? GROUP BY c.category_id ORDER BY c.name""", (like,)).fetchall()
     log = db.execute(
         """SELECT a.*, u.full_name AS admin FROM admin_log a JOIN users u ON u.user_id = a.admin_id
            ORDER BY a.log_id DESC LIMIT 20""").fetchall()
-    return render_template("admin.html", users=users, listings=listings, log=log, q=q,
+    return render_template("admin.html", users=users, listings=listings, categories=categories, log=log, q=q,
                            totals=get_stats(db)["totals"])
+
+
+def get_user_or_404(db, user_id):
+    user = db.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
+    if user is None:
+        abort(404)
+    return user
 
 
 @app.route("/admin/user/<int:user_id>/block", methods=["POST"])
 @admin_required
 def admin_toggle_block(user_id):
     db = get_db()
-    user = db.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
-    if user is None:
-        abort(404)
+    user = get_user_or_404(db, user_id)
     if user["is_admin"]:
-        flash("Administrators cannot be blocked.")
-        return redirect(url_for("admin"))
+        flash(t("adm_cannot_block_admin"))
+        return redirect(url_for("admin") + "#users")
     new = 0 if user["is_blocked"] else 1
     db.execute("UPDATE users SET is_blocked = ? WHERE user_id = ?", (new, user_id))
     log_admin(db, "block_user" if new else "unblock_user", f"user:{user_id}")
     db.commit()
-    flash(f"{user['full_name']} is {'blocked' if new else 'unblocked'}.")
-    return redirect(url_for("admin"))
+    flash(t("adm_user_blocked" if new else "adm_user_unblocked", name=user["full_name"]))
+    return redirect(url_for("admin") + "#users")
+
+
+@app.route("/admin/user/<int:user_id>/role", methods=["POST"])
+@admin_required
+def admin_toggle_role(user_id):
+    db = get_db()
+    user = get_user_or_404(db, user_id)
+    if user_id == session["user_id"]:
+        flash(t("adm_role_self"))      # an admin cannot remove his own rights, so one admin always stays
+        return redirect(url_for("admin") + "#users")
+    if user["is_blocked"] and not user["is_admin"]:
+        flash(t("adm_role_blocked"))
+        return redirect(url_for("admin") + "#users")
+    new = 0 if user["is_admin"] else 1
+    db.execute("UPDATE users SET is_admin = ? WHERE user_id = ?", (new, user_id))
+    log_admin(db, "make_admin" if new else "remove_admin", f"user:{user_id}")
+    db.commit()
+    flash(t("adm_now_admin" if new else "adm_not_admin", name=user["full_name"]))
+    return redirect(url_for("admin") + "#users")
 
 
 @app.route("/admin/listing/<int:listing_id>/hide", methods=["POST"])
@@ -1280,15 +1310,15 @@ def admin_toggle_block(user_id):
 def admin_toggle_hide(listing_id):
     db = get_db()
     item = get_listing(listing_id)
-    new = "active" if item["status"] == "hidden" else "hidden"
     if item["status"] == "sold":
-        flash("Sold listings cannot be hidden or shown.")
-        return redirect(url_for("admin"))
+        flash(t("adm_sold_locked"))
+        return redirect(url_for("admin") + "#listings")
+    new = "active" if item["status"] == "hidden" else "hidden"
     db.execute("UPDATE listings SET status = ? WHERE listing_id = ?", (new, listing_id))
     log_admin(db, "show_listing" if new == "active" else "hide_listing", f"listing:{listing_id}")
     db.commit()
-    flash(f"Listing {'shown' if new == 'active' else 'hidden'}.")
-    return redirect(url_for("admin"))
+    flash(t("adm_listing_shown" if new == "active" else "adm_listing_hidden"))
+    return redirect(url_for("admin") + "#listings")
 
 
 @app.route("/admin/listing/<int:listing_id>/delete", methods=["POST"])
@@ -1300,8 +1330,77 @@ def admin_delete_listing(listing_id):
     log_admin(db, "delete_listing", f"listing:{listing_id}")
     db.commit()
     delete_photo(item["image_path"])
-    flash("Listing deleted.")
-    return redirect(url_for("admin"))
+    flash(t("adm_listing_deleted"))
+    return redirect(url_for("admin") + "#listings")
+
+
+# ---------- admin: categories (create / read / update / delete) ----------
+
+def clean_category_name(db, name, category_id=None):
+    """Returns (name, None) or (None, error text). Names are unique without looking at letter case."""
+    name = " ".join((name or "").split())
+    if not CATEGORY_NAME_MIN <= len(name) <= CATEGORY_NAME_MAX:
+        return None, t("cat_bad_name", min=CATEGORY_NAME_MIN, max=CATEGORY_NAME_MAX)
+    same = db.execute("SELECT category_id FROM categories WHERE lower(name) = lower(?) AND category_id IS NOT ?",
+                      (name, category_id)).fetchone()
+    if same:
+        return None, t("cat_exists")
+    return name, None
+
+
+def get_category_or_404(db, category_id):
+    cat = db.execute("SELECT * FROM categories WHERE category_id = ?", (category_id,)).fetchone()
+    if cat is None:
+        abort(404)
+    return cat
+
+
+@app.route("/admin/category/new", methods=["POST"])
+@admin_required
+def admin_add_category():
+    db = get_db()
+    name, error = clean_category_name(db, request.form.get("name"))
+    if error:
+        flash(error)
+        return redirect(url_for("admin") + "#categories")
+    cur = db.execute("INSERT INTO categories (name) VALUES (?)", (name,))
+    log_admin(db, "add_category", f"category:{cur.lastrowid}")
+    db.commit()
+    flash(t("cat_added"))
+    return redirect(url_for("admin") + "#categories")
+
+
+@app.route("/admin/category/<int:category_id>/rename", methods=["POST"])
+@admin_required
+def admin_rename_category(category_id):
+    db = get_db()
+    cat = get_category_or_404(db, category_id)
+    name, error = clean_category_name(db, request.form.get("name"), category_id)
+    if error:
+        flash(error)
+        return redirect(url_for("admin") + "#categories")
+    if name != cat["name"]:
+        db.execute("UPDATE categories SET name = ? WHERE category_id = ?", (name, category_id))
+        log_admin(db, "rename_category", f"category:{category_id}")
+        db.commit()
+    flash(t("cat_renamed"))
+    return redirect(url_for("admin") + "#categories")
+
+
+@app.route("/admin/category/<int:category_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_category(category_id):
+    db = get_db()
+    get_category_or_404(db, category_id)
+    n = db.execute("SELECT COUNT(*) FROM listings WHERE category_id = ?", (category_id,)).fetchone()[0]
+    if n:
+        flash(t("cat_not_empty", n=n))      # listings are never deleted together with their category
+        return redirect(url_for("admin") + "#categories")
+    db.execute("DELETE FROM categories WHERE category_id = ?", (category_id,))
+    log_admin(db, "delete_category", f"category:{category_id}")
+    db.commit()
+    flash(t("cat_deleted"))
+    return redirect(url_for("admin") + "#categories")
 
 
 if __name__ == "__main__":

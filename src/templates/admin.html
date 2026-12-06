@@ -1,86 +1,134 @@
 {% extends "base.html" %}
 {% from "_ui.html" import icon with context %}
-{% block title %}Admin panel · Student Marketplace{% endblock %}
+{% block title %}{{ t('adm_title') }} · {{ t('site_name') }}{% endblock %}
 {% block content %}
-<h2 style="margin-bottom:16px">{{ icon('list', 22) }} Admin panel</h2>
+<h2 style="margin-bottom:16px">{{ icon('list', 22) }} {{ t('adm_title') }}</h2>
 
 <div class="stat-row">
-  <div class="panel stat"><div class="muted">Students</div><div class="num">{{ totals.users }}</div></div>
-  <div class="panel stat"><div class="muted">Blocked</div><div class="num">{{ users|selectattr('is_blocked')|list|length }}</div></div>
-  <div class="panel stat"><div class="muted">Listings</div><div class="num">{{ totals.listings }}</div></div>
-  <div class="panel stat"><div class="muted">Messages</div><div class="num">{{ totals.messages }}</div></div>
+  <div class="panel stat"><div class="muted">{{ t('adm_students') }}</div><div class="num">{{ totals.users }}</div></div>
+  <div class="panel stat"><div class="muted">{{ t('adm_blocked') }}</div><div class="num">{{ users|selectattr('is_blocked')|list|length }}</div></div>
+  <div class="panel stat"><div class="muted">{{ t('adm_listings') }}</div><div class="num">{{ totals.listings }}</div></div>
+  <div class="panel stat"><div class="muted">{{ t('adm_messages') }}</div><div class="num">{{ totals.messages }}</div></div>
 </div>
 
-<form method="get" action="{{ url_for('admin') }}" style="margin:16px 0; display:flex; gap:8px">
-  <input name="q" value="{{ q }}" placeholder="Search by name, email, student ID or listing title" style="flex:1">
-  <button>Search</button>
+<form method="get" action="{{ url_for('admin') }}" class="adm-search">
+  <input name="q" value="{{ q }}" placeholder="{{ t('adm_search_ph') }}">
+  <button>{{ t('search') }}</button>
 </form>
 
-<div class="panel">
-  <h3>Users</h3>
+<div class="panel" id="users">
+  <h3>{{ t('adm_users') }}</h3>
   <div class="scroll">
   <table class="stats">
-    <tr><th>ID</th><th>Student ID</th><th>Name</th><th>Email</th><th>Listings</th><th>Status</th><th></th></tr>
+    <tr><th>ID</th><th>{{ t('student_id') }}</th><th>{{ t('col_name') }}</th><th>{{ t('email') }}</th><th>{{ t('adm_listings') }}</th><th>{{ t('col_role') }}</th><th>{{ t('col_status') }}</th><th></th></tr>
     {% for u in users %}
     <tr>
       <td>{{ u.user_id }}</td><td>{{ u.student_id }}</td>
-      <td><a href="{{ url_for('seller_profile', user_id=u.user_id) }}">{{ u.full_name }}</a></td>
+      <td><a href="{{ url_for('seller_profile', user_id=u.user_id) }}">{{ u.full_name }}</a>{% if u.user_id == me.user_id %} <span class="muted">({{ t('you') }})</span>{% endif %}</td>
       <td>{{ u.email }}</td><td>{{ u.n_listings }}</td>
-      <td>{% if u.is_admin %}<span class="tag">admin</span>{% elif u.is_blocked %}<span class="tag" style="background:#fee2e2;color:#b91c1c">blocked</span>{% else %}active{% endif %}</td>
-      <td>{% if not u.is_admin %}
+      <td>{% if u.is_admin %}<span class="tag">{{ t('role_admin') }}</span>{% else %}{{ t('role_student') }}{% endif %}</td>
+      <td>{% if u.is_blocked %}<span class="tag bad">{{ t('st_blocked') }}</span>{% else %}{{ t('st_active') }}{% endif %}</td>
+      <td><div class="acts">
+        {% if not u.is_admin %}
         <form method="post" action="{{ url_for('admin_toggle_block', user_id=u.user_id) }}">{{ csrf_field() }}
-          <button class="btn {{ 'ok' if u.is_blocked else 'danger' }}">{{ 'Unblock' if u.is_blocked else 'Block' }}</button>
-        </form>{% endif %}</td>
+          <button class="btn {{ 'ok' if u.is_blocked else 'danger' }}">{{ t('btn_unblock') if u.is_blocked else t('btn_block') }}</button></form>
+        {% endif %}
+        {% if u.user_id != me.user_id and not (u.is_blocked and not u.is_admin) %}
+        <form method="post" action="{{ url_for('admin_toggle_role', user_id=u.user_id) }}">{{ csrf_field() }}
+          <button class="btn ghost-grey">{{ t('btn_remove_admin') if u.is_admin else t('btn_make_admin') }}</button></form>
+        {% endif %}
+      </div></td>
     </tr>
-    {% else %}<tr><td colspan="7" class="muted">No users found.</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="8" class="muted">{{ t('no_users') }}</td></tr>{% endfor %}
   </table>
   </div>
 </div>
 
-<div class="panel" style="margin-top:16px">
-  <h3>Listings</h3>
+<div class="panel" style="margin-top:16px" id="listings">
+  <h3>{{ t('adm_listings') }}</h3>
   <div class="scroll">
   <table class="stats">
-    <tr><th>ID</th><th>Title</th><th>Seller</th><th>Price, ₸</th><th>Status</th><th></th></tr>
+    <tr><th>ID</th><th>{{ t('title') }}</th><th>{{ t('col_seller') }}</th><th>{{ t('col_price') }}</th><th>{{ t('col_status') }}</th><th></th></tr>
     {% for l in listings %}
     <tr>
       <td>{{ l.listing_id }}</td>
       <td><a href="{{ url_for('listing', listing_id=l.listing_id) }}">{{ l.title }}</a></td>
-      <td>{{ l.seller }}{% if l.is_blocked %} <span class="muted">(blocked)</span>{% endif %}</td>
-      <td>{{ "{:,}".format(l.price) }}</td><td>{{ l.status }}</td>
-      <td style="display:flex; gap:6px">
+      <td>{{ l.seller }}{% if l.is_blocked %} <span class="muted">({{ t('st_blocked') }})</span>{% endif %}</td>
+      <td>{{ "{:,}".format(l.price) }}</td><td>{{ t('status_' ~ l.status) }}</td>
+      <td><div class="acts">
         {% if l.status != 'sold' %}
         <form method="post" action="{{ url_for('admin_toggle_hide', listing_id=l.listing_id) }}">{{ csrf_field() }}
-          <button class="btn ghost-grey">{{ 'Show' if l.status == 'hidden' else 'Hide' }}</button></form>
+          <button class="btn ghost-grey">{{ t('btn_show') if l.status == 'hidden' else t('btn_hide') }}</button></form>
         {% endif %}
         <form method="post" action="{{ url_for('admin_delete_listing', listing_id=l.listing_id) }}"
               data-confirm="{{ t('confirm_delete_listing') }}">{{ csrf_field() }}
-          <button class="btn danger">Delete</button></form>
-      </td>
+          <button class="btn danger">{{ t('btn_delete') }}</button></form>
+      </div></td>
     </tr>
-    {% else %}<tr><td colspan="6" class="muted">No listings found.</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="6" class="muted">{{ t('no_listings') }}</td></tr>{% endfor %}
   </table>
   </div>
 </div>
 
-<div class="panel" style="margin-top:16px">
-  <h3>Recent admin actions</h3>
+<div class="panel" style="margin-top:16px" id="categories">
+  <h3>{{ t('adm_categories') }}</h3>
+  <form method="post" action="{{ url_for('admin_add_category') }}" class="adm-add">{{ csrf_field() }}
+    <input name="name" required minlength="2" maxlength="40" placeholder="{{ t('cat_name_ph') }}">
+    <button>{{ icon('plus') }} {{ t('btn_add') }}</button>
+  </form>
+  <div class="scroll">
   <table class="stats">
-    <tr><th>When (UTC)</th><th>Admin</th><th>Action</th><th>Target</th></tr>
-    {% for a in log %}
-    <tr><td>{{ a.created_at }}</td><td>{{ a.admin }}</td><td>{{ a.action }}</td><td>{{ a.target }}</td></tr>
-    {% else %}<tr><td colspan="4" class="muted">No actions yet.</td></tr>{% endfor %}
+    <tr><th>ID</th><th>{{ t('col_name') }}</th><th>{{ t('adm_listings') }}</th><th></th></tr>
+    {% for c in categories %}
+    <tr>
+      <td>{{ c.category_id }}</td>
+      <td>
+        <form method="post" action="{{ url_for('admin_rename_category', category_id=c.category_id) }}" class="acts">{{ csrf_field() }}
+          <input name="name" value="{{ c.name }}" required minlength="2" maxlength="40" aria-label="{{ t('col_name') }}">
+          <button class="btn ghost-grey">{{ t('btn_save') }}</button>
+        </form>
+      </td>
+      <td>{{ c.n }}</td>
+      <td>
+        {% if c.n == 0 %}
+        <form method="post" action="{{ url_for('admin_delete_category', category_id=c.category_id) }}"
+              data-confirm="{{ t('confirm_delete_category') }}">{{ csrf_field() }}
+          <button class="btn danger">{{ t('btn_delete') }}</button></form>
+        {% else %}<span class="muted" title="{{ t('cat_only_empty') }}">—</span>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
   </table>
+  </div>
+  <p class="muted" style="margin-top:8px">{{ t('cat_only_empty') }}</p>
+</div>
+
+<div class="panel" style="margin-top:16px" id="log">
+  <h3>{{ t('adm_log') }}</h3>
+  <div class="scroll">
+  <table class="stats">
+    <tr><th>{{ t('col_when') }}</th><th>{{ t('col_admin') }}</th><th>{{ t('col_action') }}</th><th>{{ t('col_target') }}</th></tr>
+    {% for a in log %}
+    <tr><td>{{ a.created_at }}</td><td>{{ a.admin }}</td><td><code>{{ a.action }}</code></td><td>{{ a.target }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">{{ t('no_actions') }}</td></tr>{% endfor %}
+  </table>
+  </div>
 </div>
 <style>
   .stat-row { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:12px; }
   .stat { padding:14px 16px; }
   .stat .num { font-size:28px; font-weight:800; }
+  .adm-search, .adm-add { margin:16px 0; display:flex; gap:8px; }
+  .adm-search input, .adm-add input { flex:1; }
+  .adm-add { margin:8px 0 4px; }
   .scroll { overflow-x:auto; }
   table.stats { width:100%; border-collapse:collapse; margin-top:8px; }
   table.stats th, table.stats td { padding:9px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle; }
   table.stats th { color:var(--muted); font-size:13px; font-weight:600; }
   table.stats form { margin:0; }
-  table.stats .btn { padding:6px 12px; font-size:13px; }
+  table.stats .btn { padding:6px 12px; font-size:13px; white-space:nowrap; }
+  table.stats input { padding:6px 10px; min-width:140px; }
+  .acts { display:flex; gap:6px; align-items:center; }
+  .tag.bad { background:#fee2e2; color:#b91c1c; }
 </style>
 {% endblock %}

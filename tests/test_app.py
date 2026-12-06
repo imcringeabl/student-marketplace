@@ -1056,6 +1056,70 @@ def admin_log_count(action):
     return count_rows(f"SELECT COUNT(*) FROM admin_log WHERE action = '{action}'")
 
 
+def test_tc101_admin_creates_renames_and_deletes_category(client):
+    login(client, email="admin@kbtu.kz")
+    r = client.post("/admin/category/new", data={"name": "  Sports   gear "}, follow_redirects=True)
+    assert b"Category added" in r.data and b"Sports gear" in r.data
+    cid = count_rows("SELECT category_id FROM categories WHERE name = 'Sports gear'")
+    r = client.post(f"/admin/category/{cid}/rename", data={"name": "Sport"}, follow_redirects=True)
+    assert b"Category renamed" in r.data
+    assert count_rows("SELECT COUNT(*) FROM categories WHERE name = 'Sport'") == 1
+    r = client.post(f"/admin/category/{cid}/delete", follow_redirects=True)
+    assert b"Category deleted" in r.data
+    assert count_rows(f"SELECT COUNT(*) FROM categories WHERE category_id = {cid}") == 0
+    assert [admin_log_count(a) for a in ("add_category", "rename_category", "delete_category")] == [1, 1, 1]
+
+
+def test_tc102_category_name_rules(client):
+    login(client, email="admin@kbtu.kz")
+    assert b"already exists" in client.post("/admin/category/new", data={"name": "books"}, follow_redirects=True).data
+    assert b"must be 2" in client.post("/admin/category/new", data={"name": "x"}, follow_redirects=True).data
+    assert b"must be 2" in client.post("/admin/category/new", data={"name": "y" * 41}, follow_redirects=True).data
+    r = client.post("/admin/category/2/rename", data={"name": "Books"}, follow_redirects=True)
+    assert b"already exists" in r.data
+    assert count_rows("SELECT COUNT(*) FROM categories") == 5
+
+
+def test_tc103_category_with_listings_is_not_deleted(client):
+    login(client, email="admin@kbtu.kz")
+    r = client.post("/admin/category/1/delete", follow_redirects=True)
+    assert b"Only empty categories can be deleted" in r.data
+    assert count_rows("SELECT COUNT(*) FROM categories WHERE category_id = 1") == 1
+    assert client.post("/admin/category/999/delete").status_code == 404
+
+
+def test_tc104_student_cannot_manage_categories_or_roles(client):
+    login(client)
+    assert client.post("/admin/category/new", data={"name": "Hack"}).status_code == 403
+    assert client.post("/admin/category/1/rename", data={"name": "Hack"}).status_code == 403
+    assert client.post("/admin/category/5/delete").status_code == 403
+    assert client.post("/admin/user/1/role").status_code == 403
+    assert count_rows("SELECT COUNT(*) FROM users WHERE is_admin = 1") == 1
+
+
+def test_tc105_admin_gives_and_takes_admin_role(client):
+    login(client, email="admin@kbtu.kz")
+    r = client.post("/admin/user/2/role", follow_redirects=True)
+    assert b"is now an administrator" in r.data
+    assert count_rows("SELECT is_admin FROM users WHERE user_id = 2") == 1
+    r = client.post("/admin/user/2/role", follow_redirects=True)
+    assert b"no longer an administrator" in r.data
+    assert count_rows("SELECT is_admin FROM users WHERE user_id = 2") == 0
+    assert admin_log_count("make_admin") == admin_log_count("remove_admin") == 1
+
+
+def test_tc106_admin_cannot_change_own_role_or_promote_blocked_user(client):
+    login(client, email="admin@kbtu.kz")
+    admin_id = count_rows("SELECT user_id FROM users WHERE email='admin@kbtu.kz'")
+    r = client.post(f"/admin/user/{admin_id}/role", follow_redirects=True)
+    assert b"cannot change your own role" in r.data
+    assert count_rows(f"SELECT is_admin FROM users WHERE user_id = {admin_id}") == 1
+    client.post("/admin/user/3/block")
+    r = client.post("/admin/user/3/role", follow_redirects=True)
+    assert b"Unblock the user" in r.data
+    assert count_rows("SELECT is_admin FROM users WHERE user_id = 3") == 0
+
+
 def test_tc112_logout_only_by_post_and_csp_has_no_inline_scripts(client):
     login(client)
     assert client.get("/logout").status_code == 405             # a link on another site cannot log you out
@@ -1068,3 +1132,17 @@ def test_tc112_logout_only_by_post_and_csp_has_no_inline_scripts(client):
     for name in os.listdir(os.path.join(marketplace.BASE_DIR, "templates")):
         html = open(os.path.join(marketplace.BASE_DIR, "templates", name), encoding="utf-8").read()
         assert "<script>" not in html and "onsubmit=" not in html and "onclick=" not in html, name
+
+
+def test_tc113_admin_panel_and_security_messages_are_translated(client):
+    client.set_cookie("lang", "ru")
+    r = register(client, email="someone@gmail.com")
+    assert "только с университетской почтой".encode() in r.data
+    login(client, email="admin@kbtu.kz")
+    page = client.get("/admin").data.decode()
+    assert "Панель администратора" in page and "Категории" in page and "Admin panel" not in page
+    client.set_cookie("lang", "kk")
+    page = client.get("/admin").data.decode()
+    assert "Әкімші панелі" in page and "Санаттар" in page
+    for lang in ("ru", "kk"):
+        assert set(marketplace.TRANSLATIONS[lang]) == set(marketplace.TRANSLATIONS["en"])
