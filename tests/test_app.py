@@ -1156,6 +1156,27 @@ def test_tc109_blocked_seller_listing_and_profile_are_closed(client):
     assert client.get("/listing/1").status_code == 404
 
 
+def test_tc110_stranger_cannot_lock_the_admin_out(client):
+    attacker = marketplace.app.test_client()
+    for _ in range(6):
+        attacker.post("/login", data={"email": "admin@kbtu.kz", "password": "guess"},
+                      environ_base={"REMOTE_ADDR": "10.0.0.66"})
+    r = attacker.post("/login", data={"email": "admin@kbtu.kz", "password": "password123"},
+                      environ_base={"REMOTE_ADDR": "10.0.0.66"})
+    assert r.status_code == 429                                 # the attacker's computer is locked ...
+    r = login(client, email="admin@kbtu.kz")
+    assert b"Admin" in r.data and r.request.path == "/"         # ... the real admin still logs in
+
+
+def test_tc111_login_lock_for_all_ips_together(client):
+    for i in range(marketplace.MAX_LOGIN_FAILS_ANY_IP):
+        client.post("/login", data={"email": "dias@kbtu.kz", "password": "guess"},
+                    environ_base={"REMOTE_ADDR": f"10.0.1.{i}"})
+    r = client.post("/login", data={"email": "dias@kbtu.kz", "password": "password123"},
+                    environ_base={"REMOTE_ADDR": "10.0.2.1"})
+    assert r.status_code == 429                                 # brute force spread over many IPs is stopped
+
+
 def test_tc112_logout_only_by_post_and_csp_has_no_inline_scripts(client):
     login(client)
     assert client.get("/logout").status_code == 405             # a link on another site cannot log you out

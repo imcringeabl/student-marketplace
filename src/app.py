@@ -763,11 +763,19 @@ def password_problem(password):
     return None
 
 
-def recent_login_fails(email):
-    return get_db().execute(
-        """SELECT COUNT(*) FROM login_attempts
-           WHERE email = ? AND attempted_at > datetime('now', ?)""",
-        (email, f"-{LOGIN_WINDOW_MIN} minutes")).fetchone()[0]
+def recent_login_fails(email, ip=None):
+    sql = "SELECT COUNT(*) FROM login_attempts WHERE email = ? AND attempted_at > datetime('now', ?)"
+    params = [email, f"-{LOGIN_WINDOW_MIN} minutes"]
+    if ip is not None:
+        sql += " AND ip = ?"
+        params.append(ip)
+    return get_db().execute(sql, params).fetchone()[0]
+
+
+def login_locked(email, ip):
+    """Per email + IP: a stranger cannot lock someone else's account. All IPs together: stops spread brute force."""
+    return (recent_login_fails(email, ip) >= MAX_LOGIN_FAILS
+            or recent_login_fails(email) >= MAX_LOGIN_FAILS_ANY_IP)
 
 
 # ---------- US-1, US-2: register / login / logout ----------
@@ -814,8 +822,9 @@ def login():
     if request.method == "POST":
         db = get_db()
         email = request.form["email"].strip().lower()
-        if recent_login_fails(email) >= MAX_LOGIN_FAILS:
-            flash(f"Too many failed attempts. Try again in {LOGIN_WINDOW_MIN} minutes.")
+        ip = request.remote_addr or "unknown"
+        if login_locked(email, ip):
+            flash(t("login_locked", n=LOGIN_WINDOW_MIN))
             return render_template("login.html"), 429
         user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
         if user and check_password_hash(user["password_hash"], request.form["password"]):
@@ -828,11 +837,11 @@ def login():
             session["user_id"] = user["user_id"]
             csrf_token()
             return redirect(safe_next(request.args.get("next")))
-        db.execute("INSERT INTO login_attempts (email, ip) VALUES (?, ?)", (email, request.remote_addr))
+        db.execute("INSERT INTO login_attempts (email, ip) VALUES (?, ?)", (email, ip))
         db.commit()
-        left = MAX_LOGIN_FAILS - recent_login_fails(email)
-        if left > 0:
-            flash(f"Wrong email or password. Attempts left: {left}.")
+        left = MAX_LOGIN_FAILS - recent_login_fails(email, ip)
+        if left > 0 and not login_locked(email, ip):
+            flash(t("wrong_login_left", n=left))
         else:
             flash(t("wrong_login_locked", n=LOGIN_WINDOW_MIN))
     return render_template("login.html")
