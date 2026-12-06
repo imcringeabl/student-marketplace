@@ -54,7 +54,7 @@
           <button class="btn ghost-grey">{{ 'Show' if l.status == 'hidden' else 'Hide' }}</button></form>
         {% endif %}
         <form method="post" action="{{ url_for('admin_delete_listing', listing_id=l.listing_id) }}"
-              onsubmit="return confirm('Delete this listing permanently?')">{{ csrf_field() }}
+              data-confirm="{{ t('confirm_delete_listing') }}">{{ csrf_field() }}
           <button class="btn danger">Delete</button></form>
       </td>
     </tr>

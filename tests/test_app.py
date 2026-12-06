@@ -1,5 +1,5 @@
 """Automated tests for the main user process.  Run:  python -m pytest -v
-Each test = one test case (TC) from the Status Check Pack. 100 test cases: TC-01 ... TC-100."""
+Each test = one test case (TC) from the Status Check Pack. TC-01 ... TC-113."""
 import os
 import re
 import sqlite3
@@ -179,7 +179,7 @@ def test_tc22_message_too_long_and_seller_reply_restricted(client):
     login(client, email="madina@kbtu.kz")
     client.post("/listing/1", data={"text": "x" * 1001})
     assert b"too long" in client.get("/listing/1").data
-    client.get("/logout")
+    client.post("/logout")
     login(client)  # aruzhan, seller of listing 1; dias never wrote about it
     r = client.post("/listing/1", data={"text": "spam", "receiver_id": "2"})
     assert r.status_code == 403
@@ -231,7 +231,7 @@ def test_tc25_logout_ends_session(client):
     # US-2: after logout the user can no longer open "My listings"
     login(client)
     assert client.get("/my").status_code == 200
-    client.get("/logout")
+    client.post("/logout")
     r = client.get("/my")
     assert r.status_code == 302 and "/login" in r.headers["Location"]
 
@@ -272,7 +272,7 @@ def test_tc30_users_see_only_their_conversations(client):
     # Security / US-5: Dias must not see the Madina-Aruzhan conversation about listing 1
     login(client, email="madina@kbtu.kz")   # Madina is in this conversation and sees it
     assert b"Is the Calculus book still available?" in client.get("/listing/1").data
-    client.get("/logout")
+    client.post("/logout")
     login(client, email="dias@kbtu.kz")     # Dias is not in it and must not see it
     assert b"Is the Calculus book still available?" not in client.get("/listing/1").data
 
@@ -440,7 +440,7 @@ def test_tc45_new_message_is_unread_and_shown_to_receiver(client):
     login(client, email="dias@kbtu.kz")
     client.post("/listing/1", data={"text": "Is it still available?"})
     assert count_rows("SELECT COUNT(*) FROM messages WHERE text = 'Is it still available?' AND is_read = 0") == 1
-    client.get("/logout")
+    client.post("/logout")
     page = login(client, email="aruzhan@kbtu.kz").data       # seed also has 1 unread message from madina
     assert b"new message" in page and b"fab-badge" in page
 
@@ -509,7 +509,7 @@ def test_tc52_buyer_can_review_sold_listing(client):
     # listing 1 is sold; madina wrote about it, so she may review aruzhan
     login(client)
     client.post("/listing/1/sold")
-    client.get("/logout")
+    client.post("/logout")
     login(client, email="madina@kbtu.kz")
     assert b"Rate the seller" in client.get("/listing/1").data
     r = client.post("/listing/1/review", data=review_form("4", "Pickup was easy"), follow_redirects=True)
@@ -550,7 +550,7 @@ def test_tc56_one_review_per_deal(client):
 def test_tc57_rating_must_be_1_to_5(client):
     login(client)
     client.post("/listing/1/sold")
-    client.get("/logout")
+    client.post("/logout")
     login(client, email="madina@kbtu.kz")
     for bad in ("0", "6", "abc", ""):
         r = client.post("/listing/1/review", data=review_form(bad), follow_redirects=True)
@@ -668,7 +668,7 @@ def test_tc67_login_redirects_only_to_local_pages(client):
     # Security: after login the user goes to `next` only if it is a local path (no open redirect)
     r = client.post("/login?next=/inbox", data={"email": "aruzhan@kbtu.kz", "password": "password123"})
     assert r.status_code == 302 and r.headers["Location"].endswith("/inbox")
-    client.get("/logout")
+    client.post("/logout")
     r = client.post("/login?next=//evil.example.com", data={"email": "aruzhan@kbtu.kz", "password": "password123"})
     assert r.status_code == 302 and "evil.example.com" not in r.headers["Location"]
     assert marketplace.safe_next("https://evil.example.com") == "/"
@@ -683,7 +683,7 @@ def test_tc68_message_edge_cases(client):
     login(client, email="madina@kbtu.kz")
     client.post("/listing/1", data={"text": "    "})                       # only spaces
     assert count_rows("SELECT COUNT(*) FROM messages") == before
-    client.get("/logout")
+    client.post("/logout")
     login(client)                                                          # aruzhan, seller; madina wrote in seed data
     r = client.post("/listing/1", data={"text": "See you at 5pm", "receiver_id": "3"})
     assert r.status_code == 302
@@ -731,7 +731,7 @@ def test_tc72_inbox_groups_chats_and_counts_unread(client):
     # Messages: one chat = one listing + one other person; the inbox counts only unread messages sent to me
     login(client, email="madina@kbtu.kz")
     client.post("/listing/1", data={"text": "Second question"})
-    client.get("/logout")
+    client.post("/logout")
     login(client, email="aruzhan@kbtu.kz")
     assert count_rows("SELECT COUNT(*) FROM messages WHERE receiver_id = 1 AND is_read = 0") == 2
     page = client.get("/inbox").data.decode()
@@ -747,13 +747,13 @@ def test_tc73_end_to_end_full_process(client):
     r = new_listing_with_photo(client, title="E2E Laptop stand")
     assert r.status_code == 302
     lid = int(r.headers["Location"].rsplit("/", 1)[1])
-    client.get("/logout")
+    client.post("/logout")
     # buyer registers, finds the listing by search and writes to the seller
     register(client, sid="24B222222", email="buyer@kbtu.kz")
     assert b"E2E Laptop stand" in client.get("/?q=Laptop stand").data
     client.post(f"/listing/{lid}", data={"text": "Is the stand still available?"})
     assert count_rows("SELECT COUNT(*) FROM messages WHERE listing_id = ? AND is_read = 0", (lid,)) == 1
-    client.get("/logout")
+    client.post("/logout")
     # seller sees the new message, replies, then marks the item as sold
     page = login(client, email="seller@kbtu.kz", password="secret123").data
     assert b"new message" in page
@@ -784,7 +784,7 @@ def test_tc75_review_text_too_long_rejected(client):
     # Reviews: feedback above 500 characters is rejected and no review is saved
     login(client)
     client.post("/listing/1/sold")
-    client.get("/logout")
+    client.post("/logout")
     login(client, email="madina@kbtu.kz")
     r = client.post("/listing/1/review", data=review_form("5", "x" * 501), follow_redirects=True)
     assert b"too long" in r.data
@@ -845,7 +845,7 @@ def test_tc81_rate_limit_register(client):
     try:
         for i in range(5):
             register(client, sid=f"24B99910{i}", email=f"spam{i}@kbtu.kz")
-            client.get("/logout")
+            client.post("/logout")
         r = client.post("/register", data={"student_id": "24B999199", "full_name": "Bot",
                                            "email": "spam9@kbtu.kz", "password": "secret123"})
         assert r.status_code == 429
@@ -993,7 +993,7 @@ def test_tc96_xss_in_title_and_message_is_escaped(client):
     login(client)
     r = client.post("/listing/new", data=listing_form(title="Book " + attack, description=attack))
     listing_url = r.headers["Location"]
-    client.get("/logout")
+    client.post("/logout")
     login(client, email="madina@kbtu.kz")
     client.post(listing_url, data={"text": "Hi " + attack})
     for page in (client.get(listing_url).data, client.get("/?q=Book").data):
@@ -1048,3 +1048,23 @@ def test_tc100_uploaded_file_name_is_not_trusted(client):
     two_up = os.path.dirname(one_up)
     assert not os.path.exists(os.path.join(one_up, "evil.png"))         # nothing was written outside uploads
     assert not os.path.exists(os.path.join(two_up, "evil.png"))
+
+
+# ---------- admin: categories, roles; moderation; login lock; logout; CSP ----------
+
+def admin_log_count(action):
+    return count_rows(f"SELECT COUNT(*) FROM admin_log WHERE action = '{action}'")
+
+
+def test_tc112_logout_only_by_post_and_csp_has_no_inline_scripts(client):
+    login(client)
+    assert client.get("/logout").status_code == 405             # a link on another site cannot log you out
+    assert client.get("/my").status_code == 200
+    client.post("/logout")
+    assert client.get("/my").status_code == 302
+    csp = client.get("/").headers["Content-Security-Policy"]
+    script_src = [p for p in csp.split(";") if p.strip().startswith("script-src")][0]
+    assert "unsafe-inline" not in script_src
+    for name in os.listdir(os.path.join(marketplace.BASE_DIR, "templates")):
+        html = open(os.path.join(marketplace.BASE_DIR, "templates", name), encoding="utf-8").read()
+        assert "<script>" not in html and "onsubmit=" not in html and "onclick=" not in html, name

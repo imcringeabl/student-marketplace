@@ -16,7 +16,7 @@
     <label for="photo">Photo (optional)</label>
     {% if item and item.image_path %}<img class="preview" src="{{ url_for('static', filename=item.image_path) }}" alt="Current photo">
     <label class="check"><input type="checkbox" name="remove_photo" value="1"> Remove current photo</label>{% endif %}
-    <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+    <input id="photo" name="photo" type="file" data-max-bytes="{{ 5 * 1024 * 1024 }}" data-too-big="File is too large. Maximum size is 5 MB." accept="image/jpeg,image/png,image/webp,image/gif">
     <p class="hint">JPG, PNG, WEBP or GIF, up to 5 MB.{% if item and item.image_path %} Choosing a new file replaces the current photo.{% endif %}</p>
     <img id="photoPreview" class="preview" alt="" hidden>
     <label>Description</label><textarea name="description" rows="3">{{ item.description if item and item.description }}</textarea>
@@ -24,12 +24,4 @@
       {% if item %}<a class="btn ghost-grey" href="{{ url_for('listing', listing_id=item.listing_id) }}">Cancel</a>{% endif %}</p>
   </form>
 </div>
-<script>
-document.getElementById('photo').addEventListener('change', function () {
-  var img = document.getElementById('photoPreview'), f = this.files[0];
-  if (!f) { img.hidden = true; return; }
-  if (f.size > 5 * 1024 * 1024) { alert('File is too large. Maximum size is 5 MB.'); this.value = ''; img.hidden = true; return; }
-  img.src = URL.createObjectURL(f); img.hidden = false;
-});
-</script>
 {% endblock %}

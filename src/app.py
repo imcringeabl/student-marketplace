@@ -388,8 +388,8 @@ def security_headers(resp):
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
     resp.headers.setdefault("Content-Security-Policy",
-                            "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-                            "script-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+                            "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+                            "script-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'")
     if request.path.startswith(("/login", "/register", "/inbox", "/my", "/favourites", "/admin")):
         resp.headers["Cache-Control"] = "no-store"
     if app.config["SESSION_COOKIE_SECURE"]:
@@ -821,7 +821,7 @@ def login():
     return render_template("login.html")
 
 
-@app.route("/logout")
+@app.route("/logout", methods=["POST"])
 def logout():
     session.clear()
     return redirect(url_for("index"))

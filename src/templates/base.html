@@ -23,6 +23,9 @@
     nav a:hover { background:rgba(255,255,255,.14); color:#fff; }
     nav a.sell { background:var(--sell); color:#fff; font-weight:600; }
     nav a.sell:hover { background:#ff5632; }
+    nav .navform { margin:0; display:inline-flex; }
+    nav .navform button { background:none; color:#e0e7ff; font-weight:400; padding:7px 11px; border-radius:99px; gap:6px; }
+    nav .navform button:hover { background:rgba(255,255,255,.14); color:#fff; }
     nav .who { color:#c7d2fe; font-size:14px; margin:0 6px; }
     .badge { background:var(--heart); color:#fff; font-size:11px; font-weight:700; border-radius:99px; padding:0 6px; min-width:18px; text-align:center; }
 
@@ -140,6 +143,7 @@
     .tag.new { background:var(--heart); color:#fff; }
     @media (prefers-reduced-motion:reduce){ * { transition:none !important; } }
   </style>
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
 </head>
 <body>
 <header><div class="bar">
@@ -152,7 +156,8 @@
       <a href="{{ url_for('stats') }}">{{ icon('grid') }} {{ t('stats') }}</a>
       {% if me.is_admin %}<a href="{{ url_for('admin') }}">{{ icon('list') }} {{ t('admin') }}</a>{% endif %}
       <span class="who">{{ me.full_name }}</span>
-      <a href="{{ url_for('logout') }}" title="{{ t('logout') }}">{{ icon('logout') }} {{ t('logout') }}</a>
+      <form method="post" action="{{ url_for('logout') }}" class="navform">{{ csrf_field() }}
+        <button title="{{ t('logout') }}">{{ icon('logout') }} {{ t('logout') }}</button></form>
     {% else %}
       <a href="{{ url_for('login') }}">{{ t('login') }}</a>
       <a class="sell" href="{{ url_for('register') }}">{{ t('register') }}</a>
@@ -178,18 +183,6 @@
     {{ icon('chat', 26) }}{% if unread %}<span class="fab-badge">{{ unread }}</span>{% endif %}
   </a>
 </div>
-<script>
-(function () {
-  var b = document.getElementById('msgBubble');
-  if (!b) return;
-  var n = +b.dataset.unread, key = 'msgBubbleSeen';
-  try { if (+sessionStorage.getItem(key) >= n) b.hidden = true; } catch (e) {}
-  document.getElementById('msgBubbleClose').onclick = function () {
-    b.hidden = true;
-    try { sessionStorage.setItem(key, n); } catch (e) {}
-  };
-})();
-</script>
 {% endif %}
 </body>
 </html>
