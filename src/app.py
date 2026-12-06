@@ -338,6 +338,174 @@ for _key, (_en, _ru, _kk) in SEARCH_TEXTS.items():
     TRANSLATIONS["en"][_key], TRANSLATIONS["ru"][_key], TRANSLATIONS["kk"][_key] = _en, _ru, _kk
 
 
+# page texts: everything that the pages above did not cover (listing, forms, inbox, seller, stats, errors)
+PAGE_TEXTS = {
+    # --- shared / base ---
+    "messages_title": ("Messages", "Сообщения", "Хабарламалар"),
+    "my_messages": ("My messages", "Мои сообщения", "Менің хабарламаларым"),
+    "unread_n": ("{n} unread", "непрочитанных: {n}", "оқылмаған: {n}"),
+    "dismiss": ("Dismiss", "Закрыть", "Жабу"),
+    "aria_course": ("Course", "Курс", "Курс"),
+    "browse_listings": ("Browse listings", "Смотреть объявления", "Хабарландыруларды қарау"),
+    "back_home": ("Back to home", "На главную", "Басты бетке"),
+    "edit": ("Edit", "Редактировать", "Өңдеу"),
+    "cancel": ("Cancel", "Отмена", "Болдырмау"),
+    "tag_new": ("New", "Новое", "Жаңа"),
+    # --- home ---
+    "nothing_listed": ("Nothing listed yet.", "Пока нет объявлений.", "Әзірге хабарландырулар жоқ."),
+    "nothing_found": ("Nothing found. Try another filter.", "Ничего не найдено. Попробуйте другой фильтр.",
+                      "Ештеңе табылмады. Басқа сүзгіні қолданып көріңіз."),
+    "n_active_listings": ("{n} active listing(s)", "Активных объявлений: {n}", "Белсенді хабарландырулар: {n}"),
+    # --- listing page ---
+    "saved_by": ("Saved by {n}", "Сохранили: {n}", "Сақтағандар: {n}"),
+    "all_reviews": ("all reviews", "все отзывы", "барлық пікірлер"),
+    "more_for_course": ("More items for this course", "Другие товары по этому курсу",
+                        "Осы курс бойынша басқа тауарлар"),
+    "pickup": ("Pickup", "Самовывоз", "Алып кету орны"),
+    "save_fav": ("Save to favourites", "В избранное", "Таңдаулыларға қосу"),
+    "saved": ("Saved", "В избранном", "Сақталды"),
+    "remove_fav": ("Remove from favourites", "Убрать из избранного", "Таңдаулылардан алып тастау"),
+    "reviews_of_deal": ("Reviews of this deal", "Отзывы об этой сделке", "Осы мәміле туралы пікірлер"),
+    "no_reviews": ("No reviews yet", "Отзывов пока нет", "Пікірлер әзірге жоқ"),
+    "rate_seller": ("Rate the seller", "Оцените продавца", "Сатушыны бағалаңыз"),
+    "aria_rating": ("Rating", "Оценка", "Баға"),
+    "n_stars": ("{n} star(s)", "Звёзд: {n}", "Жұлдыз: {n}"),
+    "out_of_5": ("{avg} out of 5", "{avg} из 5", "5-тен {avg}"),
+    "feedback_opt": ("Feedback (optional)", "Отзыв (необязательно)", "Пікір (міндетті емес)"),
+    "feedback_ph": ("Was the item as described? Was the seller on time?",
+                    "Товар соответствовал описанию? Продавец пришёл вовремя?",
+                    "Тауар сипаттамаға сәйкес болды ма? Сатушы уақытында келді ме?"),
+    "send_review": ("Send review", "Отправить отзыв", "Пікірді жіберу"),
+    "login_to_message": ("Log in to message the seller.", "Войдите, чтобы написать продавцу.",
+                         "Сатушыға жазу үшін кіріңіз."),
+    # --- sell / edit form ---
+    "sell_item": ("Sell an item", "Продать вещь", "Тауарды сату"),
+    "edit_listing": ("Edit listing", "Редактировать объявление", "Хабарландыруды өңдеу"),
+    "course_opt": ("Course (optional)", "Курс (необязательно)", "Курс (міндетті емес)"),
+    "course_ph": ("e.g. MATH101", "напр. MATH101", "мыс. MATH101"),
+    "course_hint": ("Students can filter by course, so the right book finds the right person.",
+                    "Студенты могут фильтровать по курсу, так нужная книга находит нужного человека.",
+                    "Студенттер курс бойынша сүзе алады, сондықтан керек кітап өз иесін табады."),
+    "pickup_opt": ("Pickup place on campus (optional)", "Место встречи на кампусе (необязательно)",
+                   "Кампустағы алып кету орны (міндетті емес)"),
+    "pickup_ph": ("e.g. Library", "напр. Библиотека", "мыс. Кітапхана"),
+    "photo_opt": ("Photo (optional)", "Фото (необязательно)", "Фото (міндетті емес)"),
+    "photo_current": ("Current photo", "Текущее фото", "Ағымдағы фото"),
+    "photo_remove": ("Remove current photo", "Удалить текущее фото", "Ағымдағы фотоны жою"),
+    "photo_hint": ("JPG, PNG, WEBP or GIF, up to {mb} MB.", "JPG, PNG, WEBP или GIF, до {mb} МБ.",
+                   "JPG, PNG, WEBP немесе GIF, {mb} МБ-қа дейін."),
+    "photo_replace_hint": ("Choosing a new file replaces the current photo.", "Новый файл заменит текущее фото.",
+                           "Жаңа файл ағымдағы фотоны ауыстырады."),
+    "publish": ("Publish", "Опубликовать", "Жариялау"),
+    "save_changes": ("Save changes", "Сохранить изменения", "Өзгерістерді сақтау"),
+    "pickup_library": ("Library", "Библиотека", "Кітапхана"),
+    "pickup_main-hall": ("Main hall", "Главный холл", "Негізгі холл"),
+    "pickup_canteen": ("Canteen", "Столовая", "Асхана"),
+    "pickup_dorm-1": ("Dorm 1", "Общежитие 1", "Жатақхана 1"),
+    "pickup_dorm-2": ("Dorm 2", "Общежитие 2", "Жатақхана 2"),
+    "pickup_sports-hall": ("Sports hall", "Спортзал", "Спортзал"),
+    # --- my listings / favourites / inbox ---
+    "no_listings_yet": ("You have no listings yet.", "У вас пока нет объявлений.", "Сізде әзірге хабарландырулар жоқ."),
+    "sell_something": ("Sell something", "Продайте что-нибудь", "Бірдеңе сатыңыз"),
+    "fav_empty": ("No saved listings yet. Tap the heart on any listing to keep it here.",
+                  "Сохранённых объявлений пока нет. Нажмите на сердечко у любого объявления, чтобы оно появилось здесь.",
+                  "Сақталған хабарландырулар әзірге жоқ. Кез келген хабарландырудағы жүрекшені басыңыз."),
+    "inbox_empty": ("No messages yet. Open a listing and write to the seller, or wait for a buyer to write to you.",
+                    "Сообщений пока нет. Откройте объявление и напишите продавцу или дождитесь сообщения от покупателя.",
+                    "Хабарламалар әзірге жоқ. Хабарландыруды ашып, сатушыға жазыңыз немесе сатып алушының жазуын күтіңіз."),
+    "with_person": ("with {name}", "Собеседник: {name}", "Сұхбаттас: {name}"),
+    "you_prefix": ("You: ", "Вы: ", "Сіз: "),
+    "n_new": ("{n} new", "новых: {n}", "жаңа: {n}"),
+    # --- seller profile ---
+    "seller_meta": ("Verified KBTU student · member since {date} · {n} item(s) sold",
+                    "Проверенный студент KBTU · на сайте с {date} · продано: {n}",
+                    "Расталған KBTU студенті · {date} бастап · сатылды: {n}"),
+    "feedback_from_buyers": ("Feedback from buyers", "Отзывы покупателей", "Сатып алушылардың пікірлері"),
+    "active_listings": ("Active listings", "Активные объявления", "Белсенді хабарландырулар"),
+    # --- statistics ---
+    "stats_title": ("Statistics", "Статистика", "Статистика"),
+    "stats_heading": ("Marketplace statistics", "Статистика маркетплейса", "Маркетплейс статистикасы"),
+    "stat_active": ("Active", "Активные", "Белсенді"),
+    "stat_sold": ("Sold", "Проданные", "Сатылған"),
+    "stat_hidden": ("Hidden", "Скрытые", "Жасырын"),
+    "stats_by_category": ("Active listings by category", "Активные объявления по категориям",
+                          "Санаттар бойынша белсенді хабарландырулар"),
+    "col_avg": ("Average, ₸", "Среднее, ₸", "Орташа, ₸"),
+    "col_min": ("Lowest, ₸", "Минимум, ₸", "Ең төменгі, ₸"),
+    "col_max": ("Highest, ₸", "Максимум, ₸", "Ең жоғарғы, ₸"),
+    "stats_top_fav": ("Most saved to favourites", "Чаще всего в избранном", "Таңдаулыларда жиі сақталған"),
+    "col_listing": ("Listing", "Объявление", "Хабарландыру"),
+    "col_saved": ("Saved, times", "Сохранено, раз", "Сақталды, рет"),
+    "no_fav_yet": ("No favourites yet", "Пока ничего не сохранено", "Әзірге сақталғандар жоқ"),
+    # --- categories (stored in English in the database, shown in the language of the page) ---
+    "catname_books": ("Books", "Книги", "Кітаптар"),
+    "catname_electronics": ("Electronics", "Электроника", "Электроника"),
+    "catname_clothes": ("Clothes", "Одежда", "Киім"),
+    "catname_dorm-items": ("Dorm items", "Вещи для общежития", "Жатақхана заттары"),
+    "catname_services": ("Services", "Услуги", "Қызметтер"),
+    # --- messages after actions and validation errors ---
+    "err_title_len": ("Title must be at most {n} characters.", "Название — не более {n} символов.",
+                      "Атау {n} таңбадан аспауы керек."),
+    "err_course": ("Course code: letters and digits only, e.g. MATH101.",
+                   "Код курса: только буквы и цифры, например MATH101.",
+                   "Курс коды: тек әріптер мен сандар, мысалы MATH101."),
+    "err_pickup_len": ("Pickup place must be at most {n} characters.", "Место встречи — не более {n} символов.",
+                       "Алып кету орны {n} таңбадан аспауы керек."),
+    "err_photo_type": ("Photo must be a JPG, PNG, WEBP or GIF image.",
+                       "Фото должно быть изображением JPG, PNG, WEBP или GIF.",
+                       "Фото JPG, PNG, WEBP немесе GIF форматында болуы керек."),
+    "err_file_big": ("File is too large. Maximum size is {mb} MB.", "Файл слишком большой. Максимальный размер — {mb} МБ.",
+                     "Файл тым үлкен. Ең үлкен өлшемі — {mb} МБ."),
+    "flash_updated": ("Listing updated.", "Объявление обновлено.", "Хабарландыру жаңартылды."),
+    "flash_deleted": ("Listing deleted.", "Объявление удалено.", "Хабарландыру жойылды."),
+    "rev_only_buyers": ("Only buyers can review.", "Оставлять отзывы могут только покупатели.",
+                        "Пікірді тек сатып алушылар қалдыра алады."),
+    "rev_after_sold": ("You can review the seller after the item is sold.",
+                       "Оценить продавца можно после продажи товара.",
+                       "Сатушыны тауар сатылғаннан кейін бағалауға болады."),
+    "rev_must_talk": ("Only students who messaged the seller about this item can review.",
+                      "Отзыв могут оставить только студенты, писавшие продавцу об этом товаре.",
+                      "Пікірді осы тауар туралы сатушыға жазған студенттер ғана қалдыра алады."),
+    "rev_already": ("You already reviewed this deal.", "Вы уже оставили отзыв об этой сделке.",
+                    "Сіз бұл мәміле туралы пікір қалдырдыңыз."),
+    "rev_pick_rating": ("Choose a rating from 1 to 5 stars.", "Выберите оценку от 1 до 5 звёзд.",
+                        "1-ден 5-ке дейін жұлдыз таңдаңыз."),
+    "rev_too_long": ("Feedback is too long (max {n} characters).", "Отзыв слишком длинный (максимум {n} символов).",
+                     "Пікір тым ұзын (ең көбі {n} таңба)."),
+    "rev_saved": ("Thank you! Your review was saved.", "Спасибо! Ваш отзыв сохранён.", "Рахмет! Пікіріңіз сақталды."),
+    "err_csrf": ("CSRF token missing or invalid.", "CSRF-токен отсутствует или недействителен.",
+                 "CSRF токені жоқ немесе жарамсыз."),
+    # --- error pages ---
+    "err400_title": ("Bad request", "Некорректный запрос", "Қате сұраныс"),
+    "err400_text": ("The request could not be processed. Go back and try again.",
+                    "Запрос не удалось обработать. Вернитесь назад и попробуйте снова.",
+                    "Сұранысты өңдеу мүмкін болмады. Артқа қайтып, қайталап көріңіз."),
+    "err403_title": ("Access denied", "Доступ запрещён", "Қолжетімсіз"),
+    "err403_text": ("You do not have permission to open this page.", "У вас нет прав для просмотра этой страницы.",
+                    "Бұл бетті ашуға рұқсатыңыз жоқ."),
+    "err404_title": ("Page not found", "Страница не найдена", "Бет табылмады"),
+    "err404_text": ("This page or listing does not exist or is not available.",
+                    "Такой страницы или объявления нет, либо оно недоступно.",
+                    "Мұндай бет немесе хабарландыру жоқ не қолжетімсіз."),
+    # --- admin log: action codes and targets are stored as codes, shown translated ---
+    "act_block_user": ("Blocked a user", "Заблокировал пользователя", "Пайдаланушыны бұғаттады"),
+    "act_unblock_user": ("Unblocked a user", "Разблокировал пользователя", "Пайдаланушыны бұғаттан шығарды"),
+    "act_make_admin": ("Made an admin", "Назначил админа", "Әкімші етіп тағайындады"),
+    "act_remove_admin": ("Removed admin rights", "Снял права админа", "Әкімші құқығын алды"),
+    "act_hide_listing": ("Hid a listing", "Скрыл объявление", "Хабарландыруды жасырды"),
+    "act_show_listing": ("Showed a listing", "Вернул объявление", "Хабарландыруды қайта көрсетті"),
+    "act_delete_listing": ("Deleted a listing", "Удалил объявление", "Хабарландыруды жойды"),
+    "act_add_category": ("Added a category", "Добавил категорию", "Санат қосты"),
+    "act_rename_category": ("Renamed a category", "Переименовал категорию", "Санат атауын өзгертті"),
+    "act_delete_category": ("Deleted a category", "Удалил категорию", "Санатты жойды"),
+    "tgt_user": ("User #{id}", "Пользователь №{id}", "Пайдаланушы №{id}"),
+    "tgt_listing": ("Listing #{id}", "Объявление №{id}", "Хабарландыру №{id}"),
+    "tgt_category": ("Category #{id}", "Категория №{id}", "Санат №{id}"),
+}
+for _key, (_en, _ru, _kk) in PAGE_TEXTS.items():
+    TRANSLATIONS["en"][_key], TRANSLATIONS["ru"][_key], TRANSLATIONS["kk"][_key] = _en, _ru, _kk
+
+
 def get_lang():
     code = request.cookies.get("lang")
     if code in LANGUAGES:
@@ -351,6 +519,42 @@ def t(key, **kwargs):
 
 
 app.jinja_env.globals.update(t=t, current_lang=get_lang, LANGUAGES=LANGUAGES)
+
+
+# ---- labels for values that the database stores in English (category, condition, status, admin log) ----
+def cat_label(name):
+    """'Books' -> 'Книги' in Russian. A category that the admin created or renamed is shown as it was typed."""
+    key = "catname_" + str(name).lower().replace(" ", "-")
+    return t(key) if key in TRANSLATIONS[DEFAULT_LANG] else name
+
+
+def cond_label(value):
+    return t({"new": "cond_new", "used": "cond_used"}.get(value, "")) if value in ("new", "used") else value
+
+
+def status_label(value):
+    return t("status_" + value) if ("status_" + value) in TRANSLATIONS[DEFAULT_LANG] else value
+
+
+def log_action_label(action):
+    key = "act_" + action
+    return t(key) if key in TRANSLATIONS[DEFAULT_LANG] else action
+
+
+def log_target_label(target):
+    """'user:5' -> 'Пользователь №5'"""
+    kind, _, ident = (target or "").partition(":")
+    key = "tgt_" + kind
+    return t(key, id=ident) if key in TRANSLATIONS[DEFAULT_LANG] else target
+
+
+def pickup_suggestions():
+    return [t("pickup_" + p.lower().replace(" ", "-")) for p in PICKUP_SUGGESTIONS]
+
+
+app.jinja_env.globals.update(cat_label=cat_label, cond_label=cond_label, status_label=status_label,
+                             log_action_label=log_action_label, log_target_label=log_target_label,
+                             MAX_PHOTO_MB=MAX_PHOTO_MB)
 
 
 
@@ -495,7 +699,7 @@ def check_csrf():
     if request.method == "POST" and app.config["CSRF_ENABLED"]:
         sent = request.form.get("csrf_token", "")
         if not sent or not hmac.compare_digest(sent, session.get("csrf_token", "")):
-            abort(400, "CSRF token missing or invalid.")
+            abort(400, t("err_csrf"))
 
 
 # ---------- database helpers ----------
@@ -596,7 +800,7 @@ def save_photo(file):
     ext = detect_image_ext(file.stream.read(12))
     file.stream.seek(0)
     if ext is None:
-        return None, "Photo must be a JPG, PNG, WEBP or GIF image."
+        return None, t("err_photo_type")
     os.makedirs(UPLOAD_DIR, exist_ok=True)
     name = f"{uuid.uuid4().hex}.{ext}"                      # random name: no clashes, no unsafe user file names
     file.save(os.path.join(UPLOAD_DIR, name))
@@ -613,8 +817,19 @@ def delete_photo(rel_path):
 
 @app.errorhandler(413)
 def photo_too_big(_e):
-    flash(f"File is too large. Maximum size is {MAX_PHOTO_MB} MB.")
+    flash(t("err_file_big", mb=MAX_PHOTO_MB))
     return redirect(request.path if request.method == "POST" else url_for("index"))
+
+
+def error_page(e):
+    """Translated 400 / 403 / 404 page (instead of the plain English page of Flask)."""
+    custom = e.description if e.description != type(e).description else None   # e.g. the CSRF message
+    return render_template("error.html", code=e.code, title=t(f"err{e.code}_title"),
+                           text=custom or t(f"err{e.code}_text")), e.code
+
+
+for _code in (400, 403, 404):
+    app.register_error_handler(_code, error_page)
 
 
 def current_user():
@@ -678,14 +893,14 @@ def clean_course(text):
     if not text:
         return None, None
     if len(text) > MAX_COURSE_LEN or not re.fullmatch(r"[A-Z0-9-]+", text):
-        return None, "Course code: letters and digits only, e.g. MATH101."
+        return None, t("err_course")
     return text, None
 
 
 def clean_pickup(text):
     text = (text or "").strip()
     if len(text) > MAX_PICKUP_LEN:
-        return None, f"Pickup place must be at most {MAX_PICKUP_LEN} characters."
+        return None, t("err_pickup_len", n=MAX_PICKUP_LEN)
     return (text or None), None
 
 
@@ -693,16 +908,16 @@ def can_review(db, item, uid):
     """A student may review the seller only for a SOLD listing, only if they talked to the seller about it,
     and only once per listing. Returns (True, '') or (False, reason)."""
     if not uid or uid == item["seller_id"]:
-        return False, "Only buyers can review."
+        return False, t("rev_only_buyers")
     if item["status"] != "sold":
-        return False, "You can review the seller after the item is sold."
+        return False, t("rev_after_sold")
     talked = db.execute("SELECT 1 FROM messages WHERE listing_id = ? AND sender_id = ? LIMIT 1",
                         (item["listing_id"], uid)).fetchone()
     if not talked:
-        return False, "Only students who messaged the seller about this item can review."
+        return False, t("rev_must_talk")
     if db.execute("SELECT 1 FROM reviews WHERE listing_id = ? AND reviewer_id = ?",
                   (item["listing_id"], uid)).fetchone():
-        return False, "You already reviewed this deal."
+        return False, t("rev_already")
     return True, ""
 
 
@@ -765,7 +980,8 @@ def index():
                FROM users u JOIN listings l ON l.seller_id = u.user_id AND l.status = 'active'
                WHERE u.full_name LIKE ? AND u.is_blocked = 0
                GROUP BY u.user_id ORDER BY u.full_name LIMIT 10""", (f"%{q}%",)).fetchall()
-        found_categories = [c for c in categories if q.lower() in c["name"].lower()]
+        found_categories = [c for c in categories
+                            if q.lower() in c["name"].lower() or q.lower() in cat_label(c["name"]).lower()]
     return render_template("index.html", listings=listings, categories=categories,
                            q=q, category=category, max_price=max_price, grouped=grouped,
                            condition=condition, sort=sort, course=course, courses=courses,
@@ -888,20 +1104,20 @@ def new_listing():
         f = request.form
         title, price = f["title"].strip(), f["price"].strip()
         if not title or not price.isdigit():
-            flash("Title is required and price must be a whole number of tenge, 0 or more.")
-            return render_template("new_listing.html", categories=categories, suggestions=PICKUP_SUGGESTIONS)
+            flash(t("flash_bad_listing"))
+            return render_template("new_listing.html", categories=categories, suggestions=pickup_suggestions())
         if len(title) > MAX_TITLE_LEN:  # BUG-03
-            flash(f"Title must be at most {MAX_TITLE_LEN} characters.")
-            return render_template("new_listing.html", categories=categories, suggestions=PICKUP_SUGGESTIONS)
+            flash(t("err_title_len", n=MAX_TITLE_LEN))
+            return render_template("new_listing.html", categories=categories, suggestions=pickup_suggestions())
         course, err = clean_course(f.get("course"))
         pickup, err2 = clean_pickup(f.get("pickup_place"))
         if err or err2:
             flash(err or err2)
-            return render_template("new_listing.html", categories=categories, suggestions=PICKUP_SUGGESTIONS)
+            return render_template("new_listing.html", categories=categories, suggestions=pickup_suggestions())
         photo_path, photo_error = save_photo(request.files.get("photo"))
         if photo_error:
             flash(photo_error)
-            return render_template("new_listing.html", categories=categories, suggestions=PICKUP_SUGGESTIONS)
+            return render_template("new_listing.html", categories=categories, suggestions=pickup_suggestions())
         try:
             cur = db.execute(
                 """INSERT INTO listings (seller_id, category_id, title, description, price, condition, image_path,
@@ -912,11 +1128,11 @@ def new_listing():
             db.commit()
         except sqlite3.IntegrityError:
             delete_photo(photo_path)
-            flash("Invalid category or condition.")
-            return render_template("new_listing.html", categories=categories, suggestions=PICKUP_SUGGESTIONS)
-        flash("Listing published.")
+            flash(t("flash_bad_category"))
+            return render_template("new_listing.html", categories=categories, suggestions=pickup_suggestions())
+        flash(t("flash_published"))
         return redirect(url_for("listing", listing_id=cur.lastrowid))
-    return render_template("new_listing.html", categories=categories, suggestions=PICKUP_SUGGESTIONS)
+    return render_template("new_listing.html", categories=categories, suggestions=pickup_suggestions())
 
 
 # ---------- listing page + US-5 messages ----------
@@ -1049,7 +1265,7 @@ def mark_sold(listing_id):
     db = get_db()
     db.execute("UPDATE listings SET status = 'sold' WHERE listing_id = ?", (listing_id,))
     db.commit()
-    flash("Marked as sold. It no longer appears in search.")
+    flash(t("flash_sold"))
     return redirect(url_for("listing", listing_id=listing_id))
 
 
@@ -1067,20 +1283,20 @@ def edit_listing(listing_id):
         f = request.form
         title, price = f["title"].strip(), f["price"].strip()
         if not title or not price.isdigit():
-            flash("Title is required and price must be a whole number of tenge, 0 or more.")
-            return render_template("new_listing.html", categories=categories, item=item, suggestions=PICKUP_SUGGESTIONS)
+            flash(t("flash_bad_listing"))
+            return render_template("new_listing.html", categories=categories, item=item, suggestions=pickup_suggestions())
         if len(title) > MAX_TITLE_LEN:  # BUG-03
-            flash(f"Title must be at most {MAX_TITLE_LEN} characters.")
-            return render_template("new_listing.html", categories=categories, item=item, suggestions=PICKUP_SUGGESTIONS)
+            flash(t("err_title_len", n=MAX_TITLE_LEN))
+            return render_template("new_listing.html", categories=categories, item=item, suggestions=pickup_suggestions())
         course, err = clean_course(f.get("course"))
         pickup, err2 = clean_pickup(f.get("pickup_place"))
         if err or err2:
             flash(err or err2)
-            return render_template("new_listing.html", categories=categories, item=item, suggestions=PICKUP_SUGGESTIONS)
+            return render_template("new_listing.html", categories=categories, item=item, suggestions=pickup_suggestions())
         photo_path, photo_error = save_photo(request.files.get("photo"))
         if photo_error:
             flash(photo_error)
-            return render_template("new_listing.html", categories=categories, item=item, suggestions=PICKUP_SUGGESTIONS)
+            return render_template("new_listing.html", categories=categories, item=item, suggestions=pickup_suggestions())
         new_path = item["image_path"]
         if photo_path:                       # a new photo replaces the old one
             new_path = photo_path
@@ -1096,13 +1312,13 @@ def edit_listing(listing_id):
             db.commit()
         except sqlite3.IntegrityError:
             delete_photo(photo_path)
-            flash("Invalid category or condition.")
-            return render_template("new_listing.html", categories=categories, item=item, suggestions=PICKUP_SUGGESTIONS)
+            flash(t("flash_bad_category"))
+            return render_template("new_listing.html", categories=categories, item=item, suggestions=pickup_suggestions())
         if new_path != item["image_path"]:
             delete_photo(item["image_path"])   # old file is no longer used
-        flash("Listing updated.")
+        flash(t("flash_updated"))
         return redirect(url_for("listing", listing_id=listing_id))
-    return render_template("new_listing.html", categories=categories, item=item, suggestions=PICKUP_SUGGESTIONS)
+    return render_template("new_listing.html", categories=categories, item=item, suggestions=pickup_suggestions())
 
 
 @app.route("/listing/<int:listing_id>/delete", methods=["POST"])
@@ -1115,7 +1331,7 @@ def delete_listing(listing_id):
     db.execute("DELETE FROM listings WHERE listing_id = ?", (listing_id,))  # messages/favourites cascade
     db.commit()
     delete_photo(item["image_path"])
-    flash("Listing deleted.")
+    flash(t("flash_deleted"))
     return redirect(url_for("my_listings"))
 
 
@@ -1147,15 +1363,15 @@ def add_review(listing_id):
     rating = request.form.get("rating", type=int)
     comment = request.form.get("comment", "").strip()
     if rating is None or not 1 <= rating <= 5:
-        flash("Choose a rating from 1 to 5 stars.")
+        flash(t("rev_pick_rating"))
         return redirect(url_for("listing", listing_id=listing_id) + "#reviews")
     if len(comment) > MAX_REVIEW_LEN:
-        flash(f"Feedback is too long (max {MAX_REVIEW_LEN} characters).")
+        flash(t("rev_too_long", n=MAX_REVIEW_LEN))
         return redirect(url_for("listing", listing_id=listing_id) + "#reviews")
     db.execute("INSERT INTO reviews (listing_id, seller_id, reviewer_id, rating, comment) VALUES (?, ?, ?, ?, ?)",
                (listing_id, item["seller_id"], uid, rating, comment or None))
     db.commit()
-    flash("Thank you! Your review was saved.")
+    flash(t("rev_saved"))
     return redirect(url_for("listing", listing_id=listing_id) + "#reviews")
 
 
@@ -1208,7 +1424,7 @@ def safe_next(url):
 def toggle_favourite(listing_id):
     back = safe_next(request.form.get("next"))
     if "user_id" not in session:
-        flash("Please log in to save listings.")
+        flash(t("flash_login_to_save"))
         return redirect(url_for("login", next=back))
     if not is_public(get_listing(listing_id)):
         abort(404)

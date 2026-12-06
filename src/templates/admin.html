@@ -109,7 +109,7 @@
   <table class="stats">
     <tr><th>{{ t('col_when') }}</th><th>{{ t('col_admin') }}</th><th>{{ t('col_action') }}</th><th>{{ t('col_target') }}</th></tr>
     {% for a in log %}
-    <tr><td>{{ a.created_at }}</td><td>{{ a.admin }}</td><td><code>{{ a.action }}</code></td><td>{{ a.target }}</td></tr>
+    <tr><td>{{ a.created_at }}</td><td>{{ a.admin }}</td><td>{{ log_action_label(a.action) }}</td><td>{{ log_target_label(a.target) }}</td></tr>
     {% else %}<tr><td colspan="4" class="muted">{{ t('no_actions') }}</td></tr>{% endfor %}
   </table>
   </div>

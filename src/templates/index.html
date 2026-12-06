@@ -17,7 +17,7 @@
       <option value="newest" {{ 'selected' if sort == 'newest' }}>{{ t('sort_newest') }}</option>
       <option value="rating" {{ 'selected' if sort == 'rating' }}>{{ t('sort_rating') }}</option>
     </select>
-    <select name="course" aria-label="Course">
+    <select name="course" aria-label="{{ t('aria_course') }}">
       <option value="">{{ t('any_course') }}</option>
       {% for c in courses %}<option value="{{ c }}" {{ 'selected' if course == c }}>{{ c }}</option>{% endfor %}
     </select>
@@ -29,7 +29,7 @@
 <div class="chips">
   <a class="chip c-all {{ 'on' if not category }}" href="{{ url_for('index') }}">{{ icon('grid') }} {{ t('all') }}</a>
   {% for c in categories %}
-    <a class="chip c-{{ slug(c.name) }} {{ 'on' if category == c.category_id|string }}" href="{{ url_for('index', category=c.category_id) }}">{{ icon(slug(c.name)) }} {{ c.name }} <small>{{ c.n }}</small></a>
+    <a class="chip c-{{ slug(c.name) }} {{ 'on' if category == c.category_id|string }}" href="{{ url_for('index', category=c.category_id) }}">{{ icon(slug(c.name)) }} {{ cat_label(c.name) }} <small>{{ c.n }}</small></a>
   {% endfor %}
 </div>
 
@@ -49,16 +49,16 @@
   <h2 class="res-title">{{ t('res_categories') }} <small>{{ found_categories|length }}</small></h2>
   <div class="chips">
     {% for c in found_categories %}
-      <a class="chip c-{{ slug(c.name) }}" href="{{ url_for('index', category=c.category_id) }}">{{ icon(slug(c.name)) }} {{ c.name }} <small>{{ c.n }}</small></a>
+      <a class="chip c-{{ slug(c.name) }}" href="{{ url_for('index', category=c.category_id) }}">{{ icon(slug(c.name)) }} {{ cat_label(c.name) }} <small>{{ c.n }}</small></a>
     {% else %}<p class="muted">{{ t('res_no_categories') }}</p>{% endfor %}
   </div>
 {% elif grouped %}
   {% for name, items in listings|groupby('category') %}{{ section(name, items) }}{% endfor %}
-  {% if not listings %}<div class="empty">Nothing listed yet.</div>{% endif %}
+  {% if not listings %}<div class="empty">{{ t('nothing_listed') }}</div>{% endif %}
 {% else %}
-  <p class="muted">{{ listings|length }} active listing(s)</p>
+  <p class="muted">{{ t('n_active_listings', n=listings|length) }}</p>
   <div class="grid">
-    {% for l in listings %}{{ card(l) }}{% else %}<div class="empty">Nothing found. Try another filter.</div>{% endfor %}
+    {% for l in listings %}{{ card(l) }}{% else %}<div class="empty">{{ t('nothing_found') }}</div>{% endfor %}
   </div>
 {% endif %}
 {% endblock %}

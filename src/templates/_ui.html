@@ -25,14 +25,14 @@
 {%- endmacro %}
 
 {% macro stars(avg, n=None) -%}
-{% if avg is none or not avg %}<span class="rate none">No reviews yet</span>{% else %}<span class="rate" title="{{ avg }} out of 5"><span class="st">{% for i in range(1,6) %}{{ '★' if avg >= i - 0.25 else '☆' }}{% endfor %}</span> <b>{{ avg }}</b>{% if n is not none %} <span class="muted">({{ n }})</span>{% endif %}</span>{% endif %}
+{% if avg is none or not avg %}<span class="rate none">{{ t('no_reviews') }}</span>{% else %}<span class="rate" title="{{ t('out_of_5', avg=avg) }}"><span class="st">{% for i in range(1,6) %}{{ '★' if avg >= i - 0.25 else '☆' }}{% endfor %}</span> <b>{{ avg }}</b>{% if n is not none %} <span class="muted">({{ n }})</span>{% endif %}</span>{% endif %}
 {%- endmacro %}
 
 {% macro heart(l) -%}
 {% set on = l.listing_id in fav_ids %}
 <form method="post" action="{{ url_for('toggle_favourite', listing_id=l.listing_id) }}" class="favform">{{ csrf_field() }}
   <input type="hidden" name="next" value="{{ request.full_path }}">
-  <button class="fav {{ 'on' if on }}" aria-label="{{ 'Remove from favourites' if on else 'Save to favourites' }}" title="{{ 'Remove from favourites' if on else 'Save to favourites' }}">{{ icon('heart', 18) }}</button>
+  <button class="fav {{ 'on' if on }}" aria-label="{{ t('remove_fav') if on else t('save_fav') }}" title="{{ t('remove_fav') if on else t('save_fav') }}">{{ icon('heart', 18) }}</button>
 </form>
 {%- endmacro %}
 
@@ -41,10 +41,10 @@
 <article class="item c-{{ s }}">
   <div class="thumb {{ 'photo' if l.image_path }}">{% if l.image_path %}<img src="{{ url_for('static', filename=l.image_path) }}" alt="{{ l.title }}" loading="lazy">{% else %}{{ icon(s, 36) }}{% endif %}</div>
   <div class="body">
-    <div><span class="tag">{{ l.category }}</span>{% if l.status != 'active' %} <span class="tag {{ l.status }}">{{ l.status }}</span>{% endif %}</div>
+    <div><span class="tag">{{ cat_label(l.category) }}</span>{% if l.status != 'active' %} <span class="tag {{ l.status }}">{{ status_label(l.status) }}</span>{% endif %}</div>
     <h3><a class="stretch" href="{{ url_for('listing', listing_id=l.listing_id) }}">{{ l.title }}</a></h3>
     <div class="price">{{ "{:,}".format(l.price) }} ₸</div>
-    <div class="muted">{{ l.condition }}{% if l.seller %} · {{ l.seller }}{% endif %}</div>
+    <div class="muted">{{ cond_label(l.condition) }}{% if l.seller %} · {{ l.seller }}{% endif %}</div>
     {% if l.seller_n %}<div>{{ stars(l.seller_avg, l.seller_n) }}</div>{% endif %}
     {% if l.course or l.pickup_place %}<div class="meta">{% if l.course %}<span class="tag course">{{ l.course }}</span>{% endif %}{% if l.pickup_place %} <span class="muted">📍 {{ l.pickup_place }}</span>{% endif %}</div>{% endif %}
   </div>
@@ -55,7 +55,7 @@
 {% macro section(name, items, count=None) -%}
 {% set s = slug(name) %}
 <section class="cat c-{{ s }}">
-  <div class="cat-head"><span class="cat-ic">{{ icon(s, 20) }}</span><h2>{{ name }}</h2><span class="muted">{{ items|length }}</span></div>
+  <div class="cat-head"><span class="cat-ic">{{ icon(s, 20) }}</span><h2>{{ cat_label(name) }}</h2><span class="muted">{{ items|length }}</span></div>
   <div class="grid">{% for l in items %}{{ card(l) }}{% endfor %}</div>
 </section>
 {%- endmacro %}

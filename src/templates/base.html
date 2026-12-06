@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Student Marketplace{% endblock %}</title>
+  <title>{% block title %}{{ t('site_name') }}{% endblock %}</title>
   <style>
     :root { --ink:#1c1b3a; --muted:#6b6f8d; --line:#e3e5f2; --bg:#f3f4fb; --brand:#3730a3; --brand2:#4f46e5;
             --sell:#ff6b4a; --heart:#e11d48; --ok:#059669; }
@@ -177,10 +177,10 @@
   {% if unread and request.endpoint != 'inbox' %}
   <div class="bubble" id="msgBubble" data-unread="{{ unread }}" role="status">
     <a href="{{ url_for('inbox') }}">{{ t('new_messages', n=unread) }}</a>
-    <button type="button" class="x" id="msgBubbleClose" aria-label="Dismiss">&times;</button>
+    <button type="button" class="x" id="msgBubbleClose" aria-label="{{ t('dismiss') }}">&times;</button>
   </div>
   {% endif %}
-  <a class="fab" href="{{ url_for('inbox') }}" title="Messages" aria-label="Messages{% if unread %}, {{ unread }} unread{% endif %}">
+  <a class="fab" href="{{ url_for('inbox') }}" title="{{ t('messages_title') }}" aria-label="{{ t('messages_title') }}{% if unread %}, {{ t('unread_n', n=unread) }}{% endif %}">
     {{ icon('chat', 26) }}{% if unread %}<span class="fab-badge">{{ unread }}</span>{% endif %}
   </a>
 </div>
